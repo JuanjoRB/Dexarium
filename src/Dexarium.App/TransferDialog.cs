@@ -43,6 +43,22 @@ public sealed partial class Shell
                 universal:mode.SelectedIndex==1,universalDecisions:decisions);
             var result=Stack(8,Stamp(plan.Compatible?"Compatible":plan.Moves.Any(m=>!m.Resolved)?"Move choices needed":"Unavailable",plan.Compatible?P.Good:P.Accent));
             result.Children.Add(Txt($"{save.Info.Display()} · Gen {plan.Generation} · {target.Name}",16,bold:true));
+            if(plan.Universal && plan.Plan is {} unified){
+                result.Children.Add(Txt("Compatibility review",18,bold:true));
+                result.Children.Add(Txt("Everything we can evaluate is listed together. Some details can be preserved in Dexarium while the destination uses a compatible copy. Choices below never edit your original Pokémon or imported saves. Transfer stays disabled until the whole destination record passes verification and you give final consent.",14));
+                foreach(var issue in unified.Issues.Where(i=>!i.Key.StartsWith("move.",StringComparison.Ordinal) && !i.Key.StartsWith("restore.",StringComparison.Ordinal))){
+                    result.Children.Add(Txt(issue.Title+" · "+(issue.Kind==CompatibilityKind.Impossible?"Cannot transfer":issue.Kind==CompatibilityKind.Choice&&!issue.Resolved?"Your choice needed":"Safely adaptable"),15,
+                        issue.Kind==CompatibilityKind.Impossible?P.Accent:P.Focus,bold:true));
+                    result.Children.Add(Txt(issue.Explanation,14));
+                    if(issue.Before!=null || issue.After!=null)result.Children.Add(Txt($"Before: {issue.Before} → Destination: {issue.After}",14,P.Soft));
+                }
+                if(unified.Item is {} item){
+                    result.Children.Add(new Expander {Header="Item custody and Bag option",Content=Stack(6,
+                        Txt(item.Bag.Reason,14),Txt("Attached means one item is with this Pokémon. Metadata-only means its value is recoverable from this archive, with no Bag item created. Unknown or externally deposited custody is historical evidence only and will never be automatically recreated.",14),
+                        Txt("Bag deposit unavailable",14,P.Soft),
+                        Txt(string.Join("\n",item.Custody.Select(c=>$"{c.Name} · "+(c.State switch {"MetadataOnly"=>"Preserved in Dexarium only","BagDeposited"=>"In an external Bag","Unknown"=>"Current custody unknown",_=>"Attached in destination"}))),14,P.Soft))});
+                }
+            }
             if(plan.Compatible)
             {
                 result.Children.Add(Txt($"Next empty slot {target.FirstFree??target.Used+1}"));
@@ -56,7 +72,7 @@ public sealed partial class Shell
                     result.Children.Add(new Expander{Header="Detailed before and after values",Content=comparisons});
                 }
             }
-            else result.Children.Add(Txt(plan.Blocked!,14,P.Accent));
+            else if(plan.Plan==null)result.Children.Add(Txt(plan.Blocked!,14,P.Accent));
             foreach(var decision in plan.Decisions){
                 result.Children.Add(Txt(UniversalText.Label(decision.Key),15,bold:true));
                 result.Children.Add(Txt($"Earlier: {UniversalText.Value(decision.Earlier)}. Your later edit, mapped to this game's format: {UniversalText.Value(decision.Current)}.",14));
@@ -64,6 +80,8 @@ public sealed partial class Shell
                     ["Choose before continuing","Keep my later edit","Restore the earlier value; remember my edit in Dexarium"],
                     decisions.GetValueOrDefault(decision.Key) switch {"current"=>1,"earlier"=>2,_=>0});
                 choice.SelectionChanged+=(_,_)=>{
+                    if(decision.Key.StartsWith("Move",StringComparison.Ordinal) || decision.Key=="EXP")
+                        foreach(var key in decisions.Keys.Where(k=>k.StartsWith("move.",StringComparison.Ordinal)).ToArray())decisions.Remove(key);
                     if(choice.SelectedIndex==0)decisions.Remove(decision.Key);
                     else decisions[decision.Key]=choice.SelectedIndex==1?"current":"earlier";
                     Refresh();

@@ -54,13 +54,14 @@ public sealed partial class PkhexEngine : ISeventhCodec
     internal static Monster SeventhMember(PK7 p,int box,int slot)=>new(p.Species,SpeciesName.GetSpeciesName(p.Species,2),
         p.Nickname,box,slot,Observe(p).Form,p.IsShiny){Observations=Observe(p),Training=Training(p),IsEgg=p.IsEgg};
 
-    internal static void CheckSeventh(SAV7 target,PK7 p)
+    internal static void CheckSeventh(SAV7 target,PK7 p,bool storedItems=false)
     {
         if(p.IsEgg || Linked(p) || p.Species>target.MaxSpeciesID ||
            p.Moves.Concat(p.RelearnMoves).Any(m=>m>target.MaxMoveID || MoveInfo.IsMoveZ(m)) ||
            p.HeldItem!=0 && (!target.HeldItems.Contains((ushort)p.HeldItem) ||
-           ItemStorage7USUM.ZCrystalHeld.Contains((ushort)p.HeldItem)))
-            throw new InvalidDataException("Check the species and moves. Hatch Eggs, separate fusions and remove Z-Crystals or incompatible items.");
+           !storedItems && ItemStorage7USUM.ZCrystalHeld.Contains((ushort)p.HeldItem)))
+            throw new InvalidDataException(storedItems?"Check species, moves, Eggs, fusion links and unsupported held items for this game.":
+                "Check the species and moves. Hatch Eggs, separate fusions and remove Z-Crystals or incompatible items.");
         if(!target.Personal.IsPresentInGame(p.Species,p.Form) ||
            FormInfo.IsBattleOnlyForm(p.Species,p.Form,7) || FormInfo.IsTotemForm(p.Species,p.Form) ||
            p.Species==492 && p.Form!=0 || p.Species==487 && (p.Form==1)!=(p.HeldItem==112) ||

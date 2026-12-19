@@ -10,6 +10,7 @@ public sealed record TransferPreview(Guid Member,Guid Save,int Generation,Storag
     public UniversalField[] Changes {get;init;}=[];
     public UniversalDecision[] Decisions {get;init;}=[];
     public UniversalMoveReview[] Moves {get;init;}=[];
+    public UniversalPlan? Plan {get;init;}
 }
 
 public sealed class TransferCompatibility(ITransferCodec codec,Registry registry)
@@ -44,7 +45,10 @@ public sealed partial class Library
 {
     // PKHeX generates a memory feeling when the handler changes. Commit the
     // exact reviewed draft once, bound to this library and its verified revision.
-    sealed record ConversionDraft(Collection Baseline,Collection Next);
+    sealed record ConversionDraft(Collection Baseline,Collection Next,string? Inputs=null,IReadOnlyDictionary<string,string>? Choices=null);
+    static string ConversionInputs(Collection value)=>Digest.Hash(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new {
+        Saves=value.AllSaves.Select(s=>new{s.Info,Original=Digest.Hash(s.Bytes),Working=Digest.Hash(s.WorkingBytes??s.Bytes)}),
+        Graph=value.Data, Binaries=value.Data?.Binaries.OrderBy(p=>p.Key).Select(p=>new{p.Key,Hash=Digest.Hash(p.Value)})}));
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<TransferPreview,ConversionDraft> conversionDrafts=new();
 
     static PokemonHistory[] ActiveArrivals(CollectionData graph,Guid save)
@@ -106,8 +110,9 @@ public sealed partial class Library
         UniversalField[] changes=[];
         UniversalDecision[] decisions=[];
         UniversalMoveReview[] moves=[];
+        UniversalPlan? compatibilityPlan=null;
         TransferPreview Preview(string? reason,string warning="",string hash="")=>
-            new(member,saveId,generation,target,returning,reason,warning,revision!,hash){Universal=universal,Changes=changes,Decisions=decisions,Moves=moves};
+            new(member,saveId,generation,target,returning,reason,warning,revision!,hash){Universal=universal,Changes=changes,Decisions=decisions,Moves=moves,Plan=compatibilityPlan};
         try
         {
             if(adapter is not ITransferStorage storage || codec is not ITransferCodec converter || target.Capacity==0)
@@ -134,10 +139,11 @@ public sealed partial class Library
             if(universal){
                 if(codec is not IUniversalCodec custom)throw new InvalidDataException("Universal Transfer is unavailable in this engine.");
                 Bank.Validate(Current.AllSaves);
-                var draft=custom.PrepareUniversal(Bank,rep.Id,save.Info,save.WorkingBytes??save.Bytes,box==0,universalDecisions);
+                var draft=custom.PrepareUniversal(Bank,rep.Id,save.Info,save.WorkingBytes??save.Bytes,box==0,universalDecisions,Current.AllSaves);
                 changes=draft.Fields;
                 decisions=draft.Decisions;
                 moves=draft.Moves;
+                compatibilityPlan=draft.Plan;
                 var attributes=UniversalPreservation.Prepare(Bank,rep.Id,draft.Payload.Format,draft.Payload.Bytes,
                     draft.Payload.Observations,draft.From,draft.To,draft.Trainer,draft.Fields,draft.Engine,saves:Current.AllSaves);
                 payload=draft.Payload with {Observations=attributes};
@@ -149,13 +155,15 @@ public sealed partial class Library
             g.Deliver(member,new(saveId,box,target.FirstFree??target.Used+1),payload,returning?"ReturnToOrigin":"TransferToSave");
             var next=Current with {Data=g,Saves=Current.Saves.Select(s=>s==save?s with {WorkingBytes=working}:s).ToArray()};
             var preview=Preview(null,payload.Warning,Digest.Hash(working));
-            if(universal || generation is 6 or 7)conversionDrafts.Add(preview,new(Current,next));
+            if(universal || generation is 6 or 7)conversionDrafts.Add(preview,new(Current,next,
+                universal?ConversionInputs(Current):null,universalDecisions?.ToDictionary(p=>p.Key,p=>p.Value)));
             return (preview,next);
         }
         catch(Exception e) when(e is InvalidDataException or InvalidOperationException or ArgumentException)
         {
             if(e is UniversalChoicesRequired pending)decisions=pending.Choices;
             if(e is UniversalMovesRequired pendingMoves)moves=pendingMoves.Moves;
+            if(e is UniversalPlanRequired pendingPlan){compatibilityPlan=pendingPlan.Plan;moves=compatibilityPlan.Moves;decisions=compatibilityPlan.Decisions;}
             return (Preview(e.Message),null);
         }
     }
@@ -170,8 +178,14 @@ public sealed partial class Library
             if(!conversionDrafts.TryGetValue(confirmed,out var draft) || !ReferenceEquals(draft.Baseline,Current) ||
                Digest.Hash(draft.Next.Saves.Single(s=>s.Info.Id==confirmed.Save).WorkingBytes!)!=confirmed.Digest)
                 throw new InvalidOperationException("Destination changed. Review again.");
-            conversionDrafts.Remove(confirmed);
+            if(confirmed.Universal){
+                if(ConversionInputs(Current!)!=draft.Inputs)throw new InvalidOperationException("The source, Bag, destination or preservation history changed. Review the transfer again; nothing has been written.");
+                var checkedPlan=Plan(confirmed.Member,confirmed.Save,confirmed.Target.Box,confirmed.Return,universal:true,universalDecisions:draft.Choices);
+                if(!checkedPlan.Preview.Compatible || checkedPlan.Preview.Digest!=confirmed.Digest)
+                    throw new InvalidOperationException("Compatibility changed. Review all choices again; nothing has been written.");
+            }
             Publish(draft.Next);
+            conversionDrafts.Remove(confirmed);
             return;
         }
         var plan=Plan(confirmed.Member,confirmed.Save,confirmed.Target.Box,confirmed.Return);

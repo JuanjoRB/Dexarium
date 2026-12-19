@@ -103,8 +103,8 @@ public sealed partial class PkhexEngine : IUniversalCodec
         }
     }
 
-    public UniversalPayload PrepareUniversal(CollectionData graph,Guid sourceId,Metadata destination,byte[] working,bool party,
-        IReadOnlyDictionary<string,string>? decisions=null)
+    UniversalPayload PrepareUniversalCore(CollectionData graph,Guid sourceId,Metadata destination,byte[] working,bool party,
+        IReadOnlyDictionary<string,string>? decisions,UniversalItemPlan itemPlan)
     {
         var rep=graph.Representations.Single(r=>r.Id==sourceId);
         var original=graph.Representations.Single(r=>r.PokemonId==rep.PokemonId && r.Kind=="Original");
@@ -149,9 +149,6 @@ public sealed partial class PkhexEngine : IUniversalCodec
             throw new InvalidDataException("This species or form does not exist as a stored Pokémon in the destination game. Dexarium will not replace it with a different form.");
         if(generation==3 && party && source.Species==386)
             throw new InvalidDataException("Deoxys has game-specific party stats. Choose PC storage so Dexarium does not substitute a different battle form.");
-        if(source.HeldItem!=0 && (generation<=3 && source.Format!=generation || source.Format<=3 && generation!=source.Format ||
-            !save.HeldItems.Contains((ushort)source.HeldItem)))
-            throw new InvalidDataException("The held item cannot be carried safely to this destination. Remove it explicitly before converting; Dexarium keeps the original representation.");
 
         PKM target=generation switch {1=>new PK1(),2=>new PK2(),3=>new PK3(),4=>new PK4(),5=>new PK5(),6=>new PK6(),_=>new PK7()};
         PKM projection=source;
@@ -220,7 +217,7 @@ public sealed partial class PkhexEngine : IUniversalCodec
             var edits=new List<(PropertyInfo Property,UniversalValue Value,string Key)>();
             foreach(var (key,value) in changed){
                 var property=target.GetType().GetProperty(key);
-                if(key is "Species" or "Checksum" or "Sanity" or "Valid" or "CurrentLevel" or "ID32" or "DisplayTID" or "DisplaySID" or "TID7" or "SID7" ||
+                if(key is "HeldItem" or "Species" or "Checksum" or "Sanity" or "Valid" or "CurrentLevel" or "ID32" or "DisplayTID" or "DisplaySID" or "TID7" or "SID7" ||
                     property?.CanWrite!=true || !Scalar(property.PropertyType) || !value.Present)continue;
                 if(remembered.TryGetValue(key,out var earlier) && SameValue(earlier,value))continue;
                 questions.Add(new(key,earlier??UniversalValue.Missing(),value));
@@ -239,6 +236,15 @@ public sealed partial class PkhexEngine : IUniversalCodec
             }
         }
         else if(!restoring)projection.TransferPropertiesWithReflection(target);
+        // Custody, never historical raw bytes, authorizes item restoration.
+        // PK1's catch-rate byte is deliberately not assigned through HeldItem.
+        if(generation>=2)target.HeldItem=itemPlan.DestinationValue;
+        bool relearnAdapted=generation>=6 && target.RelearnMoves.Any(m=>m>save.MaxMoveID || MoveInfo.IsMoveZ(m));
+        if(relearnAdapted){
+            var relearn=target.RelearnMoves.Where(m=>m!=0 && m<=save.MaxMoveID && !MoveInfo.IsMoveZ(m)).ToList();
+            while(relearn.Count<4)relearn.Add(0);
+            (target.RelearnMove1,target.RelearnMove2,target.RelearnMove3,target.RelearnMove4)=(relearn[0],relearn[1],relearn[2],relearn[3]);
+        }
 
         // Never retain a truncated origin value or invent a plausible encounter.
         bool synthetic=generation>=3 && !restoring && (projection.Format<=2 || target.Version!=projection.Version ||
@@ -285,7 +291,7 @@ public sealed partial class PkhexEngine : IUniversalCodec
             else{
                 int preferred=projection.AbilityNumber==4?2:projection.AbilityNumber==2?1:0;
                 int index=target.PersonalInfo.GetAbilityAtIndex(preferred)==projection.Ability?preferred:
-                    Enumerable.Range(0,3).FirstOrDefault(i=>projection.Ability>0 && target.PersonalInfo.GetAbilityAtIndex(i)==projection.Ability);
+                    Enumerable.Range(0,target.PersonalInfo.AbilityCount).FirstOrDefault(i=>projection.Ability>0 && target.PersonalInfo.GetAbilityAtIndex(i)==projection.Ability);
                 if(target is PK5 fifth && index!=2)index=fifth.PIDAbility;
                 target.RefreshAbility(index);
             }
@@ -330,12 +336,14 @@ public sealed partial class PkhexEngine : IUniversalCodec
         if(recalculate)target.ResetPartyStats();
         if(generation>=3 && (Training(target).Sum(t=>t.Experience)>510 || Training(target).Any(t=>t.Experience>(generation>=6?252:255))))
             throw new InvalidDataException("The selected training values exceed this game's per-stat or total training limit. Choose a compatible combination or cancel. Dexarium has not reduced your selected edits silently.");
-        if(target is PK7 seven)CheckSeventh((SAV7)save,seven);
+        if(target is PK7 seven)CheckSeventh((SAV7)save,seven,storedItems:true);
         if(target is PK6 six)CheckSixth((SAV6)save,six);
         if(target is PK5 five)CheckFifth((SAV5)save,five);
         if(target is PK4 four)CheckFourthForm((SAV4)save,four);
         byte[] bytes=Encode(format,target,length);
         var check=Decode(format,bytes.ToArray());
+        if(generation>=2 && check.HeldItem!=itemPlan.DestinationValue)
+            throw new InvalidDataException("The reviewed held item did not survive destination encoding. Nothing has changed.");
         if(!check.Moves.SequenceEqual(selectedMoves) || !PPValues(check).SequenceEqual(pp) || !Boosts(check).SequenceEqual(boosts))
             throw new InvalidDataException("The destination did not retain the reviewed moves and use counts. Nothing has changed.");
         if(check.Species!=source.Species || !Accepted("TID16",check.TID16==source.TID16) || generation>=3 && source.Format>=3 && !Accepted("SID16",check.SID16==source.SID16) ||
@@ -348,6 +356,7 @@ public sealed partial class PkhexEngine : IUniversalCodec
             // The later, explicit move assistant is the final choice for move
             // fields; all earlier choices and raw bytes remain preserved.
             if(movesSelected && question.Key.StartsWith("Move",StringComparison.Ordinal))continue;
+            if(relearnAdapted && question.Key.StartsWith("RelearnMove",StringComparison.Ordinal))continue;
             var chosen=decisions![question.Key]=="current"?question.Current:question.Earlier;
             if(!SameValue(after.GetValueOrDefault(question.Key)??UniversalValue.Missing(),chosen))
                 throw new InvalidDataException("Some selected values depend on each other and cannot be encoded together. Review the choices or cancel; no Pokémon or save has changed.");
@@ -355,6 +364,7 @@ public sealed partial class PkhexEngine : IUniversalCodec
         if(decisions is {Count:>0})to=to with {Additional=new(to.Additional!){["restorationChoices"]=
             JsonSerializer.SerializeToElement(questions.ToDictionary(q=>q.Key,q=>decisions[q.Key]))}};
         if(clearCaught)to=to with {Additional=new(to.Additional!){["syntheticCaughtDataCleared"]=JsonSerializer.SerializeToElement(true)}};
+        to=to with {Additional=new(to.Additional!){[UniversalItems.Key]=JsonSerializer.SerializeToElement(itemPlan.Custody)}};
         to=to with {Additional=new(to.Additional!){["moveResolution"]=JsonSerializer.SerializeToElement(new {
             schema=1,game=destination.Game,level=target.CurrentLevel,species=target.Species,form=target.Form,
             reviews=moveReview.Select(m=>new {m.Slot,m.Original,m.Name,m.PP,m.PPUps,m.State,m.Reason,m.Choice,m.Result}),
@@ -386,7 +396,8 @@ public sealed partial class PkhexEngine : IUniversalCodec
         var legality=CheckLegality(format,bytes);
         string legalityLabel=legality.Status switch {LegalityStatus.Legal=>"Valid",LegalityStatus.Fishy=>"Valid* (an unusual detail needs review)",
             LegalityStatus.Illegal=>"Illegal (known encounter rules did not match)",_=>"Unavailable (no reliable result)"};
-        string explanation="Universal Transfer is a custom conversion, not an official transfer. "+
+        string explanation="Universal Transfer is a custom conversion, not an official transfer. "+itemPlan.Explanation+" "+
+            (relearnAdapted?"Unsupported remembered learning entries are omitted from this game's copy. Their exact original values remain archived for later restoration. ":"")+
             $"Dexarium will keep the original Pokémon and all {fields.Length} changed values in this archive. "+
             (synthetic?$"The true origin is {GameName(root.Version)}, with location \"{originalLocation}\". {destination.Game} cannot store that history. "+
                 $"The destination will display {destination.Game} as a synthetic origin and \"{location}\" as its location, with arrival level {source.CurrentLevel}. "+

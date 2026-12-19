@@ -5,6 +5,7 @@ public record UniversalPayload(TransferPayload Payload,UniversalContext From,Uni
 {
     public UniversalDecision[] Decisions {get;init;}=[];
     public UniversalMoveReview[] Moves {get;init;}=[];
+    public UniversalPlan? Plan {get;init;}
 }
 public enum UniversalMoveState { Compatible, Absent, NotLearnable, HistoryRequired }
 public record UniversalMoveCandidate(ushort Id,string Name,string Type,string Method,string Reason,int Rank);
@@ -28,5 +29,5 @@ public sealed class UniversalChoicesRequired(UniversalDecision[] choices):Invali
 public interface IUniversalCodec
 {
     UniversalPayload PrepareUniversal(CollectionData graph,Guid source,Metadata destination,byte[] working,bool party,
-        IReadOnlyDictionary<string,string>? decisions=null);
+        IReadOnlyDictionary<string,string>? decisions=null,Original[]? saves=null);
 }

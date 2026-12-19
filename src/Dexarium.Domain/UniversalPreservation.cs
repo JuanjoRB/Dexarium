@@ -97,6 +97,7 @@ public static class UniversalPreservation
         Require(Hash(record.OriginalHash) && Hash(record.ParentHash) && Hash(record.ResultHash) &&
             Hash(record.Seed) && Hash(record.Integrity),"invalid integrity reference.");
         Context(record.From);Context(record.To);
+        UniversalItems.Read(record.To);
         Require(record.Trainer is {} trainer && trainer.OriginalRepresentation==record.Original &&
             trainer.Name!=null && trainer.Tid is >=0 and <=65535 && trainer.Sid is null or >=0 and <=65535 &&
             !string.IsNullOrWhiteSpace(trainer.Encoding) && trainer.RawNameHex is {Length:>0 and <=2048} raw &&
@@ -160,6 +161,17 @@ public static class UniversalPreservation
             "the recorded game contexts do not match.");
         Require(original!.Format.Generation is not (1 or 2) || record.Trainer.Sid==null,
             "Generation I and II have no original secret trainer ID.");
+        foreach(var item in UniversalItems.Read(record.To)){
+            var acquired=graph.Representations.SingleOrDefault(r=>r.Id==item.AcquiredRepresentation);
+            Require(acquired!=null && acquired.PokemonId==representation.PokemonId && acquired.Format.Generation==item.HistoricalGeneration,
+                "item custody belongs to a different Pokémon or format.");
+            var cursor=parent;
+            while(cursor!=null && cursor.Id!=item.AcquiredRepresentation)
+                cursor=cursor.ParentId is Guid id?graph.Representations.SingleOrDefault(r=>r.Id==id):null;
+            Require(cursor!=null,"item custody is outside this ancestry.");
+            Require(item.Token==Digest.Hash(System.Text.Encoding.UTF8.GetBytes($"item/1/{representation.PokemonId}/{acquired!.Id}/{acquired.Sha256}/{item.HistoricalGeneration}/{item.HistoricalValue}")),"item custody token does not match its acquisition evidence.");
+            Require(item.State!="Attached" || item.AttachedGeneration==record.To.Generation,"attached item has the wrong destination context.");
+        }
         foreach(var rep in new[]{original,parent,representation})
             Require(graph.Binaries.TryGetValue(rep.Sha256,out var binary) && Digest.Hash(binary)==rep.Sha256,
                 "required source or destination bytes are missing or damaged.");

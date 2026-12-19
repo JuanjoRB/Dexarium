@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Dexarium.Domain;
 
-public class UniversalPreservationTests : IDisposable
+public partial class UniversalPreservationTests : IDisposable
 {
     sealed class InterruptedCatalog : ICatalog
     {

@@ -5,7 +5,7 @@ using Dexarium.SaveAdapters;
 using PKHeX.Core;
 using Dexarium.Presentation;
 
-public class UniversalTransferTests : IDisposable
+public partial class UniversalTransferTests : IDisposable
 {
     sealed class FaultStore(IArchive inner):IArchive
     {

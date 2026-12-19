@@ -97,7 +97,7 @@ public sealed class AlolaSave : SparseSave
     }
     protected override void Clear(int box,int slot)=>(box==0?BlankParty:BlankBox).CopyTo(At(box,slot));
     protected override void ValidateChange(int box,byte[] data)=>
-        PkhexEngine.CheckSeventh(save,PkhexEngine.ReadSeventh(Format(box),data));
+        PkhexEngine.CheckSeventh(save,PkhexEngine.ReadSeventh(Format(box),data),storedItems:true);
 
     public override byte[] Register(TradeDex[] entries)
     {

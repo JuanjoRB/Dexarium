@@ -15,7 +15,7 @@ public static class UniversalText
         _=>key.Replace("IV_","Talent · ").Replace("EV_","Training · ").Replace("_"," ")};
     public static string Comparison(UniversalField field)=>$"{Label(field.Key)}: {Value(field.Before)} → {Value(field.After)}";
     public static bool CanConfirm(TransferPreview plan,bool consent)=>plan.Compatible &&
-        (!plan.Universal || consent && plan.Moves.All(m=>m.Resolved));
+        (!plan.Universal || consent && plan.Moves.All(m=>m.Resolved) && (plan.Plan?.Ready??true));
     public static string MoveSummary(UniversalMoveReview move)=>
         $"{move.Name} → {move.Result??"Choose below"}"+(move.Resolved && move.Choice==null?" · retained":"");
     public static Dictionary<string,string> SuggestMoves(IEnumerable<UniversalMoveReview> moves,IReadOnlyDictionary<string,string> choices)
