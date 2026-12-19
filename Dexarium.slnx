@@ -1,0 +1,18 @@
+<Solution>
+<Project Path="src/Dexarium.Link/Dexarium.Link.csproj" />
+<Project Path="src/Dexarium.Domain/Dexarium.Domain.csproj" />
+<Project Path="src/Dexarium.Engine/Dexarium.Engine.csproj" />
+<Project Path="src/Dexarium.SaveAdapters/Dexarium.SaveAdapters.csproj" />
+<Project Path="src/Dexarium.Completion/Dexarium.Completion.csproj" />
+<Project Path="src/Dexarium.Archive/Dexarium.Archive.csproj" />
+<Project Path="src/Dexarium.Infrastructure/Dexarium.Infrastructure.csproj" />
+<Project Path="src/Dexarium.SpriteCatalog/Dexarium.SpriteCatalog.csproj" />
+<Project Path="src/Dexarium.Application/Dexarium.Application.csproj" />
+<Project Path="src/Dexarium.Presentation/Dexarium.Presentation.csproj" />
+<Project Path="src/Dexarium.App/Dexarium.App.csproj" />
+<Project Path="tests/Dexarium.Domain.Tests/Dexarium.Domain.Tests.csproj" />
+<Project Path="tests/Dexarium.Archive.Tests/Dexarium.Archive.Tests.csproj" />
+<Project Path="tests/Dexarium.Engine.Tests/Dexarium.Engine.Tests.csproj" />
+<Project Path="tests/Dexarium.SaveAdapters.Tests/Dexarium.SaveAdapters.Tests.csproj" />
+<Project Path="tests/Dexarium.Integration.Tests/Dexarium.Integration.Tests.csproj" />
+</Solution>

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><OutputType>WinExe</OutputType></PropertyGroup>
+<ItemGroup>
+<AvaloniaResource Include="Fonts/Jersey10-Regular.ttf" />
+<AvaloniaResource Include="../../img/*.png" Exclude="../../img/Green.png">
+  <Link>GameArt/%(Filename)%(Extension)</Link>
+</AvaloniaResource>
+<PackageReference Include="QRCoder" Version="1.7.0" />
+<ProjectReference Include="../../src/Dexarium.Presentation/Dexarium.Presentation.csproj" />
+<ProjectReference Include="../../src/Dexarium.Infrastructure/Dexarium.Infrastructure.csproj" />
+<ProjectReference Include="../../src/Dexarium.Link/Dexarium.Link.csproj" />
+<PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+<PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+
+
+
+</ItemGroup>
+</Project>

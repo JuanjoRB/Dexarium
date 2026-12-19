@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "PKHeX.Core": {
+        "type": "Transitive",
+        "resolved": "26.12.2",
+        "contentHash": "5tZUYkA9oY6vJtWiXdAnI/YIywqJNytxXR/5sOdd/dRLh3fCC6rmqquZQy/DjI809X6+LZJjvvQpXRF87L4nTg=="
+      },
+      "dexarium.application": {
+        "type": "Project",
+        "dependencies": {
+          "Dexarium.Archive": "[1.0.0, )",
+          "Dexarium.Completion": "[1.0.0, )",
+          "Dexarium.SaveAdapters": "[1.0.0, )"
+        }
+      },
+      "dexarium.archive": {
+        "type": "Project",
+        "dependencies": {
+          "Dexarium.Domain": "[1.0.0, )"
+        }
+      },
+      "dexarium.completion": {
+        "type": "Project",
+        "dependencies": {
+          "Dexarium.Domain": "[1.0.0, )"
+        }
+      },
+      "dexarium.domain": {
+        "type": "Project"
+      },
+      "dexarium.engine": {
+        "type": "Project",
+        "dependencies": {
+          "Dexarium.Domain": "[1.0.0, )",
+          "PKHeX.Core": "[26.12.2, )"
+        }
+      },
+      "dexarium.saveadapters": {
+        "type": "Project",
+        "dependencies": {
+          "Dexarium.Engine": "[1.0.0, )"
+        }
+      },
+      "dexarium.spritecatalog": {
+        "type": "Project",
+        "dependencies": {
+          "Dexarium.Domain": "[1.0.0, )"
+        }
+      }
+    },
+    "net10.0/osx-arm64": {}
+  }
+}

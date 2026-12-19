@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+<ItemGroup>
+<ProjectReference Include="../../src/Dexarium.Domain/Dexarium.Domain.csproj"/>
+<PackageReference Include="PKHeX.Core" Version="26.12.2"/>
+
+
+
+</ItemGroup>
+</Project>

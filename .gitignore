@@ -1,0 +1,76 @@
+# Nintendo 3DS build outputs
+clients/3ds/build/
+*.elf
+*.3dsx
+*.cia
+*.o
+
+# Local Pokémon saves and backups
+test_sav/
+*.dsv
+*.dat
+*.bak
+*.pk1
+*.pk2
+*.pk3
+*.pk4
+*.pk5
+*.pk6
+*.pk7
+
+# Local secrets and environment
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.pem
+*.key
+
+# Development caches
+.vs/
+.vscode/
+.idea/
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
+.AppleDouble
+
+# .NET
+**/bin/
+**/obj/
+
+# 3DS build outputs
+clients/3ds/build/
+*.elf
+*.3dsx
+*.cia
+*.o
+
+# Generated files and private saves
+artifacts/
+test_sav/
+*.sav
+*.srm
+*.dsv
+*.dexarium
+*.dexarium.lock
+
+# Local credentials
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Game cover artwork pending rights review
+/img/
+
+# Generated 3DS artwork
+/clients/3ds/covers.rgb565

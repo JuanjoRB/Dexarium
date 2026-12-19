@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+<ItemGroup>
+
+
+
+<EmbeddedResource Include="../../assets/metadata/registry.json" LogicalName="registry.json"/>
+
+</ItemGroup>
+</Project>

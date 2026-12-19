@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+<ItemGroup>
+<ProjectReference Include="../../src/Dexarium.Engine/Dexarium.Engine.csproj"/>
+<ProjectReference Include="../../src/Dexarium.SpriteCatalog/Dexarium.SpriteCatalog.csproj"/>
+</ItemGroup>
+</Project>

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+<ItemGroup>
+<ProjectReference Include="../../src/Dexarium.Presentation/Dexarium.Presentation.csproj"/>
+<ProjectReference Include="../../src/Dexarium.Infrastructure/Dexarium.Infrastructure.csproj"/>
+<ProjectReference Include="../../src/Dexarium.Link/Dexarium.Link.csproj"/>
+<PackageReference Include="xunit" Version="2.9.3"/>
+<PackageReference Include="xunit.runner.visualstudio" Version="3.1.5"/>
+<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1"/>
+<Using Include="Xunit"/><Compile Include="../Fixture.cs" Link="Fixture.cs"/>
+
+
+</ItemGroup>
+</Project>

@@ -1,0 +1,72 @@
+/*
+ *   This file is part of Checkpoint
+ *   Copyright (C) 2017-2025 Bernardo Giordano, FlagBrew
+ *
+ *   This program is free software: you can redistribute it and/or modify
+ *   it under the terms of the GNU General Public License as published by
+ *   the Free Software Foundation, either version 3 of the License, or
+ *   (at your option) any later version.
+ *
+ *   This program is distributed in the hope that it will be useful,
+ *   but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *   GNU General Public License for more details.
+ *
+ *   You should have received a copy of the GNU General Public License
+ *   along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ *   Additional Terms 7.b and 7.c of GPLv3 apply to this file:
+ *       * Requiring preservation of specified reasonable legal notices or
+ *         author attributions in that material or in the Appropriate Legal
+ *         Notices displayed by works containing it.
+ *       * Prohibiting misrepresentation of the origin of that material,
+ *         or requiring that modified versions of such material be marked in
+ *         reasonable ways as different from the original version.
+ */
+
+/*
+ *  This file is part of TWLSaveTool.
+ *  Copyright (C) 2015-2016 TuxSH
+ *
+ *  TWLSaveTool is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 2 of the License, or
+ *  (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <http://www.gnu.org/licenses/>
+ */
+
+
+Dexarium Link 3DS is an independent, modified read-only implementation.
+Checkpoint revision 740f221a853db784401458fe74276977afcfa8b0
+https://github.com/BernardoGiordano/Checkpoint
+Adapted 3ds/source/archive.cpp, smdh.cpp, spi.cpp and 3ds/assets/app.rsf.
+Only the read command, supported game detection and icon/save paths are used.
+See ../../LICENSE for GPLv3. Include this notice with binaries and source.
+
+Title ID and DS code reference (data only)
+https://github.com/FlagBrew/PKSM/tree/9cad15694c1e90cc058ddd285eb68d56c7ad9ac8
+assets/romfs/config.json and 3ds/source/titles/loader.cpp
+
+Built with devkitPro devkitARM and libctru https://github.com/devkitPro/libctru
+Mbed TLS 3.6.5, The Mbed TLS Contributors, GPL-2.0-or-later option.
+https://github.com/Mbed-TLS/mbedtls/tree/mbedtls-3.6.5
+Default public builds contain original Dexarium cartridge placeholders generated
+by placeholder_covers.py, licensed GPL-3.0-or-later with the project.
+Optional authorized local builds may contain reduced game-cover images. In the
+existing private asset pipeline, DS and VC covers come from
+the project img directory. The eight 3DS covers come from the USA Named_Boxarts
+collection at https://github.com/libretro-thumbnails/Nintendo_-_Nintendo_3DS/tree/a1e242aca9d194ba7c168e38e14c637ff206189f.
+Game artwork belongs to its respective rights holders.
+
+Camera QR decoding uses quirc v1.2 by Daniel Beer (ISC license).
+https://github.com/dlbeer/quirc/tree/v1.2
+The license and copyright notices are preserved in quirc/.
+
+Display lettering rasterized from Jersey 10. See ../../notices/Jersey10-OFL.txt.

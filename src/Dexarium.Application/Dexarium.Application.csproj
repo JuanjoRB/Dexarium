@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+<ItemGroup>
+<ProjectReference Include="../../src/Dexarium.SaveAdapters/Dexarium.SaveAdapters.csproj"/>
+<ProjectReference Include="../../src/Dexarium.Completion/Dexarium.Completion.csproj"/>
+<ProjectReference Include="../../src/Dexarium.Archive/Dexarium.Archive.csproj"/>
+
+
+
+
+</ItemGroup>
+</Project>

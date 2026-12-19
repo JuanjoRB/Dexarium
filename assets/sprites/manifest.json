@@ -1,0 +1,16 @@
+[
+  {
+    "Id": "dexarium-placeholder",
+    "Species": 0,
+    "Form": null,
+    "Gender": null,
+    "Shiny": false,
+    "Orientation": "Front",
+    "Path": "placeholder.png",
+    "Source": "Dexarium",
+    "Creator": "Dexarium contributors",
+    "License": "GPL-3.0-or-later",
+    "Version": "1",
+    "Sha256": "014EE31C6FD4A07FBFEB004625E310F47003CAFC7BEDA4037ADD9049DA637DD9"
+  }
+]

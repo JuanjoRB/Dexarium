@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+<ItemGroup>
+<ProjectReference Include="../../src/Dexarium.Application/Dexarium.Application.csproj"/>
+<ProjectReference Include="../../src/Dexarium.SpriteCatalog/Dexarium.SpriteCatalog.csproj"/>
+
+
+
+
+</ItemGroup>
+</Project>

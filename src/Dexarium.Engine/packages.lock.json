@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "PKHeX.Core": {
+        "type": "Direct",
+        "requested": "[26.12.2, )",
+        "resolved": "26.12.2",
+        "contentHash": "5tZUYkA9oY6vJtWiXdAnI/YIywqJNytxXR/5sOdd/dRLh3fCC6rmqquZQy/DjI809X6+LZJjvvQpXRF87L4nTg=="
+      },
+      "dexarium.domain": {
+        "type": "Project"
+      }
+    },
+    "net10.0/osx-arm64": {}
+  }
+}

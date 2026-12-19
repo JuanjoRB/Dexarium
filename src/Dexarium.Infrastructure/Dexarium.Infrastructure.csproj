@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+<ItemGroup>
+<ProjectReference Include="../../src/Dexarium.Archive/Dexarium.Archive.csproj"/>
+<PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.11"/>
+
+
+
+</ItemGroup>
+</Project>
