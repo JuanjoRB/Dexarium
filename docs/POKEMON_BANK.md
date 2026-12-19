@@ -29,6 +29,8 @@ The inspector reads normalized observations. A save game label may be user suppl
 
 ## Transfers · Task 006.3
 
+The transfer dialog now also offers **Universal Transfer · custom conversion**. It supports conditional I–VII conversions with separate consent, preserved originals, explicit synthetic-history disclosures and choices for intermediate edits. Existing transfer rules remain the default. Read [the Universal guide](UNIVERSAL_TRANSFER.md) before using it; no official reverse migration or detached-file restoration is implied.
+
 1. Import two distinct, supported raw 32 KiB saves into one v2 archive. Label each game when known. Red and Blue share a layout, as do Gold and Silver.
 2. Choose **From save → Move from working save**. Keep a non-egg party member. Copy mode leaves the source in place.
 3. Select one Bank Pokémon. **Transfer to save** lists other registered saves. **Return to origin** targets its source and blocks duplication if the original remains there. Pick party or a PC box. Review the next slot, conversion effects and capacity before confirming.

@@ -55,7 +55,15 @@ Verification included v1 coexistence, v2 mixed metadata, raw entity recovery wit
 Bank uses the existing inventory and content-addressed binaries. Older v2 boxes default to active. Retired boxes remain available for location history. Associated representations retain parent links and shared bytes. Use the current reader for archives containing these additions. Compatibility with older executables reading new records is unverified. V1 requires migration to a separate v2 destination for Bank use.
 
 
-## Confirmed deletion
+## Universal preservation records
+
+The ZIP remains v2/schema 2. An optional `dexarium.universal-transfer` property inside a representation's `Attributes` holds a separately versioned schema-1 envelope. It binds the stable Pokémon UUID, immutable Original and parent UUID/hash, result hash, versioned game contexts, policy/engine versions, deterministic seed, scoped original-trainer evidence and displaced-field observations. Existing `entities/{SHA256}.bin` entries remain the authoritative raw data. There is no duplicate original payload or detached sidecar requirement.
+
+Readers verify the envelope digest and graph bindings. Unsupported preservation schemas fail explicitly. Unknown policies and extension fields can be retained and recovered, but an unknown policy cannot execute restoration. Restoration planning requires verified original/result bytes and the actual descendant lineage; edited or missing destination fields require a decision. A present null field is distinct from an absent field. The envelope hash detects corruption, not trusted authorship. Published envelopes are immutable because they belong to immutable representations.
+
+Old archives without the property remain unchanged; no automatic migration or conversion runs. Current Universal adapters implement conditional custom I–VII conversion, with explicit consent and immutable source evidence. The envelope itself is not a game-acceptance guarantee. See [usage and restrictions](UNIVERSAL_TRANSFER.md) and [the audited plan](UNIVERSAL_TRANSFER_PLAN.md). Use the current application for these records; legacy writers do not understand their hash-bound editing semantics.
+
+## Confirmed deletion behavior
 
 Permanent save deletion drops both save payloads and unused automatic captures. Surviving provenance can reference a deleted save by ID and game only. The SQLite projection marks that reference Deleted. Transferred occupants enter Bank Restore. Release prunes Bank history and unshared binaries. Copies still present in saves retain their original extraction. ReleasedSlots keeps only the slot coordinates and digest needed to replay a removal from a working save.
 

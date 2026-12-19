@@ -58,6 +58,8 @@ public sealed partial record CollectionData
                 ordered.Contains(parent) && reps[parent].PokemonId==r.PokemonId && reps[parent].Source==r.Source);
             ordered.Add(r.Id);
         }
+        foreach(var representation in Representations)
+            UniversalPreservation.Validate(this,representation);
         Require(binaryRefs.Count == Binaries.Count);
         var occupied = new HashSet<Guid>();
         var latest = new Dictionary<Guid,PokemonLocation>();

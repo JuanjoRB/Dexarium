@@ -93,6 +93,15 @@ public sealed partial class Shell
                 place=$" · {vm.AllSaves.FirstOrDefault(s=>s.Info.Id==dest.SaveId)?.Info.Display()??"Deleted save"} · {SourceName(dest)}";
             history.Children.Add(Stack(4,Txt((h.Action switch { "TransferToSave"=>"Transferred","ReturnToOrigin"=>"Returned","WithdrawFromSave"=>"From working save", "MoveFromSave"=>"Moved from save","ExportPK7"=>"Exported .pk7","ExportEK7"=>"Exported .ek7","ExportPK6"=>"Exported .pk6","ExportEK6"=>"Exported .ek6","ExportEK5"=>"Exported .ek5","ExportPK5"=>"Exported .pk5","ExportEK4"=>"Exported .ek4","ExportPK4"=>"Exported .pk4","ExportPK3"=>"Exported .pk3","ExportPK1"=>"Exported .pk1","ExportOriginal"=>"Exported original",_=>h.Action })+place),Caption(h.At.ToLocalTime().ToString("yyyy-MM-dd HH:mm"))));
             if(h.Warning!=null)history.Children.Add(Txt(LegalityText.HistoryLabel(h.Warning),13,P.Soft));
+            var representation=Bank.Graph.Representations.Single(r=>r.Id==h.RepresentationId);
+            if(h.Action is "TransferToSave" or "ReturnToOrigin" && UniversalPreservation.Read(representation) is {} remembered){
+                var conversionDetails=Stack(6,Txt("Custom conversion · "+(remembered.From.Game??"source format")+" → "+(remembered.To.Game??"destination format"),14,bold:true),
+                    Txt($"Original Trainer: {remembered.Trainer.Name} · ID {remembered.Trainer.Tid:D5}",13,P.Soft),
+                    Txt("These remembered values belong to this Pokémon's preserved lineage. Exported Pokémon alone do not include this history.",13,P.Soft));
+                foreach(var field in remembered.Fields.Where(f=>!f.Key.StartsWith("raw.",StringComparison.Ordinal)))
+                    conversionDetails.Children.Add(Txt(UniversalText.Comparison(field),13,P.Soft));
+                history.Children.Add(new Expander{Header="Remembered conversion values",Content=conversionDetails});
+            }
         }
         Fold("History",history);
         pane.Children.Add(Command("Remove from Bank…",()=>BankAction(RemoveMembers)));

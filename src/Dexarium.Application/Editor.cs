@@ -140,7 +140,7 @@ public sealed partial class Library
         var member=g.Pokemon.Single(p=>p.Id==source.PokemonId);
         var version=draft.Undo?g.Representations.Single(r=>r.Id==source.ParentId):
             g.Attach(member.Id,source.Id,"Edited",source.Format,data,
-                draft.Result.Attributes! with {Additional=source.Attributes.Additional});
+                draft.Result.Attributes! with {Additional=UniversalPreservation.EditExtensions(source.Attributes)});
         if(!draft.Undo)g.History.RemoveAt(g.History.Count-1);
         if(draft.Anchor.Kind!="OriginalSave")
             g.Pokemon[g.Pokemon.IndexOf(member)]=member with {Preferred=version.Id};

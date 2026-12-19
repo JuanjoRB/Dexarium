@@ -1,5 +1,7 @@
 # Dexarium
 
+**Universal Transfer** is an optional custom I–VII conversion mode with preserved original data, explicit synthetic-history consent and edit-aware restoration. Existing transfer rules remain separate. See [usage, restrictions and manual checks](docs/UNIVERSAL_TRANSFER.md).
+
 Desktop Pokémon Bank for international 32 KiB Red, Blue, Yellow, Gold, Silver and Crystal saves, plus international GBA Ruby, Sapphire, Emerald, FireRed and LeafGreen saves and Nintendo DS Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2 saves, plus decrypted Generation VI and VII Checkpoint exports. Originals stay immutable. [Transfers](docs/POKEMON_BANK.md#transfers--task-0063) update managed working saves. Runs offline with Avalonia and .NET 10. Licensed under [GPL-3.0-or-later](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md).
 
 At startup, Dexarium shows only the archive picker. Choose **Open archive**, **Create archive**, or a recent file. Successful opens are remembered locally in `~/.dexarium/recent-archives.json`, with the twelve most recent paths retained. The workspace appears after verification, and closing the archive returns to the picker. Recent-file history starts with this version.

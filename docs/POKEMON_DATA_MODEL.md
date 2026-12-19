@@ -38,6 +38,14 @@ These are Dexarium raw component layouts. They are not standalone PKHeX .pk1 fil
 
 The storage graph requires no game engine to read opaque bytes. New interpretation or capture requires a compatible format adapter, declaration and fixture tests. See [archive layout](ARCHIVE_FORMAT.md) and [SQLite schema](DATABASE_SCHEMA.md).
 
-## Standalone acquisition
+## Universal preservation records
+
+`UniversalPreservation.Prepare` produces extension attributes for caller-supplied derived bytes without attaching, selecting, moving or publishing anything. Callers must supply all referenced saves when validating a save-backed graph. `CollectionData.Validate` checks envelopes, identities, contexts, parent/original references and required payload hashes. It does not decode opaque entities or certify the supplied trainer observations. A future engine adapter must extract and validate those observations against the immutable source before enabling conversion.
+
+`UniversalPreservation.Reconcile` is a read-only field comparison. Unchanged projected fields yield their remembered values; intermediate changes, missing values and unknown value extensions produce explicit conflicts. It returns observations, never a Pokémon payload, and provides no automatic write path. OT evidence is scoped to the original representation; name/TID matching never merges trainers. Original Gen I/II SID is absent. The stable existing Pokémon UUID remains independent of every game ID.
+
+The preservation envelope lives in the existing extension-aware `Attributes.Additional` dictionary. Unknown envelope/context/trainer/field properties survive JSON round trips. Schema 1 does not change the enclosing v2 archive. The engine's Universal adapter separately prepares and verifies I–VII payloads, while the application pins each reviewed transaction and requires explicit consent. Edited children inherit other extension data, retaining the conversion envelope on the immutable parent it actually describes. See [the current policy and qualification scope](UNIVERSAL_TRANSFER_PLAN.md).
+
+## Standalone acquisition format
 
 The [pk1-int representation](POKEMON_IMPORT_EXPORT.md) stores the complete international 69-byte single-entry list. Its source slot is null. An export wrapper leaves the archived representation unchanged. Tags and favorites belong to the identity. Box retirement preserves completed location intervals.

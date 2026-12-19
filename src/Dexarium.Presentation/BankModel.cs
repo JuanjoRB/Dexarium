@@ -154,9 +154,10 @@ public sealed class BankModel(Library library)
     public void Restore(Guid id){library.Restore([id],Box!.Id);Switch(Box.Id);Selected.Add(id);}
     public Candidate[] WorkingSource(Guid id)=>library.WorkingSource(id);
     public StorageTarget[] Targets(Guid save)=>library.Targets(save);
-    public TransferPreview PreviewTransfer(Guid save,int box,bool returning,int? vcLanguage=null)=>
-        library.PreviewTransfer(Selected.Single(),save,box,returning,vcLanguage);
-    public void Transfer(TransferPreview plan){library.Transfer(plan);Clear();}
+    public TransferPreview PreviewTransfer(Guid save,int box,bool returning,int? vcLanguage=null,bool universal=false,
+        IReadOnlyDictionary<string,string>? universalDecisions=null)=>
+        library.PreviewTransfer(Selected.Single(),save,box,returning,vcLanguage,universal,universalDecisions);
+    public void Transfer(TransferPreview plan,bool acceptUniversal=false){library.Transfer(plan,acceptUniversal);Clear();}
     public Guid WorkingMember(Guid save,Monster member)
     {
         var slot=new SourceSlot(save,member.Box,member.Slot);

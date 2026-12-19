@@ -80,7 +80,7 @@ public sealed partial class Library
         };
         Change(g=>{
             var member=g.Pokemon.Single(x=>x.Id==source.PokemonId);
-            var attributes=proposal.Attributes! with { Additional=source.Attributes.Additional };
+            var attributes=proposal.Attributes! with { Additional=UniversalPreservation.EditExtensions(source.Attributes) };
             var edited=g.Attach(member.Id,source.Id,"Edited",source.Format,bytes,attributes);
             g.Pokemon[g.Pokemon.IndexOf(member)]=member with {Preferred=edited.Id};
             g.History[^1]=g.History[^1] with {Action=action,Warning=$"{preview.Before.Status} → {verified.Status} · "+

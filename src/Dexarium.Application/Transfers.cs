@@ -6,6 +6,9 @@ public sealed record TransferPreview(Guid Member,Guid Save,int Generation,Storag
     bool Return,string? Blocked,string Warning,string Revision,string Digest)
 {
     public bool Compatible=>Blocked==null;
+    public bool Universal {get;init;}
+    public UniversalField[] Changes {get;init;}=[];
+    public UniversalDecision[] Decisions {get;init;}=[];
 }
 
 public sealed class TransferCompatibility(ITransferCodec codec,Registry registry)
@@ -89,16 +92,20 @@ public sealed partial class Library
 
     public StorageTarget[] Targets(Guid save)=>adapter is ITransferStorage storage
         ?storage.Storage(Current!.Saves.Single(s=>s.Info.Id==save)):[];
-    public TransferPreview PreviewTransfer(Guid member,Guid saveId,int box,bool returning=false,int? vcLanguage=null)
-        =>Plan(member,saveId,box,returning,vcLanguage).Preview;
+    public TransferPreview PreviewTransfer(Guid member,Guid saveId,int box,bool returning=false,int? vcLanguage=null,bool universal=false,
+        IReadOnlyDictionary<string,string>? universalDecisions=null)
+        =>Plan(member,saveId,box,returning,vcLanguage,universal,universalDecisions).Preview;
 
-    (TransferPreview Preview,Collection? Next) Plan(Guid member,Guid saveId,int box,bool returning,int? vcLanguage=null)
+    (TransferPreview Preview,Collection? Next) Plan(Guid member,Guid saveId,int box,bool returning,int? vcLanguage=null,bool universal=false,
+        IReadOnlyDictionary<string,string>? universalDecisions=null)
     {
         var save=Current!.Saves.Single(s=>s.Info.Id==saveId);
         var generation=Registry.Default.Games.FirstOrDefault(g=>g.Format==save.Info.Format)?.Generation??0;
         var target=Targets(saveId).SingleOrDefault(t=>t.Box==box)??new StorageTarget(box,0,0);
+        UniversalField[] changes=[];
+        UniversalDecision[] decisions=[];
         TransferPreview Preview(string? reason,string warning="",string hash="")=>
-            new(member,saveId,generation,target,returning,reason,warning,revision!,hash);
+            new(member,saveId,generation,target,returning,reason,warning,revision!,hash){Universal=universal,Changes=changes,Decisions=decisions};
         try
         {
             if(adapter is not ITransferStorage storage || codec is not ITransferCodec converter || target.Capacity==0)
@@ -114,14 +121,24 @@ public sealed partial class Library
             if(!(save.WorkingBytes??save.Bytes).AsSpan().SequenceEqual(Rebuild(storage,Bank,save)))
                 throw new InvalidDataException("Unrecognized working revision. Transfer blocked.");
             string? vcGame=null;
-            if(generation==7 && rep.Format.Generation is 1 or 2)
+            if(!universal && generation==7 && rep.Format.Generation is 1 or 2)
             {
                 var sourceSave=Current.AllSaves.SingleOrDefault(s=>s.Info.Id==rep.Source?.SaveId);
                 if(sourceSave==null || rep.Kind!="Original" || !RemovedSlots(Bank,sourceSave.Info.Id).ContainsKey(rep.Source!))
                     throw new InvalidDataException("Move an original Pokémon from a labeled Virtual Console save into the Bank first.");
                 vcGame=sourceSave.Info.Display();
             }
-            var payload=new TransferCompatibility(converter,Registry.Default).Prepare(rep,Bank.Binaries[rep.Sha256],save.Info,box==0,save.WorkingBytes??save.Bytes,vcLanguage,vcGame);
+            TransferPayload payload;
+            if(universal){
+                if(codec is not IUniversalCodec custom)throw new InvalidDataException("Universal Transfer is unavailable in this engine.");
+                Bank.Validate(Current.AllSaves);
+                var draft=custom.PrepareUniversal(Bank,rep.Id,save.Info,save.WorkingBytes??save.Bytes,box==0,universalDecisions);
+                changes=draft.Fields;
+                decisions=draft.Decisions;
+                var attributes=UniversalPreservation.Prepare(Bank,rep.Id,draft.Payload.Format,draft.Payload.Bytes,
+                    draft.Payload.Observations,draft.From,draft.To,draft.Trainer,draft.Fields,draft.Engine,saves:Current.AllSaves);
+                payload=draft.Payload with {Observations=attributes};
+            }else payload=new TransferCompatibility(converter,Registry.Default).Prepare(rep,Bank.Binaries[rep.Sha256],save.Info,box==0,save.WorkingBytes??save.Bytes,vcLanguage,vcGame);
             if(rep.Source is {} source && Current.AllSaves.Any(s=>s.Info.Id==source.SaveId) && !RemovedSlots(Bank,source.SaveId).ContainsKey(source))
                 payload=payload with {Warning=payload.Warning+" The original copy stays in its source save."};
             var working=Rebuild(storage,Bank,save,new(box,payload.Bytes,target.FirstFree));
@@ -129,19 +146,22 @@ public sealed partial class Library
             g.Deliver(member,new(saveId,box,target.FirstFree??target.Used+1),payload,returning?"ReturnToOrigin":"TransferToSave");
             var next=Current with {Data=g,Saves=Current.Saves.Select(s=>s==save?s with {WorkingBytes=working}:s).ToArray()};
             var preview=Preview(null,payload.Warning,Digest.Hash(working));
-            if(generation is 6 or 7)conversionDrafts.Add(preview,new(Current,next));
+            if(universal || generation is 6 or 7)conversionDrafts.Add(preview,new(Current,next));
             return (preview,next);
         }
         catch(Exception e) when(e is InvalidDataException or InvalidOperationException or ArgumentException)
         {
+            if(e is UniversalChoicesRequired pending)decisions=pending.Choices;
             return (Preview(e.Message),null);
         }
     }
 
-    public void Transfer(TransferPreview confirmed)
+    public void Transfer(TransferPreview confirmed,bool acceptUniversal=false)
     {
+        if(confirmed.Universal && !acceptUniversal)
+            throw new InvalidOperationException("Confirm the Universal conversion and its disclosed changes before applying it. Nothing has been changed.");
         if(!confirmed.Compatible || confirmed.Revision!=revision)throw new InvalidOperationException("Review the transfer again.");
-        if(confirmed.Generation is 6 or 7)
+        if(confirmed.Universal || confirmed.Generation is 6 or 7)
         {
             if(!conversionDrafts.TryGetValue(confirmed,out var draft) || !ReferenceEquals(draft.Baseline,Current) ||
                Digest.Hash(draft.Next.Saves.Single(s=>s.Info.Id==confirmed.Save).WorkingBytes!)!=confirmed.Digest)

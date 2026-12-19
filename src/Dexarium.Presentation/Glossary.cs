@@ -3,13 +3,14 @@ namespace Dexarium.Presentation;
 public enum HelpTopic
 {
     Seen, Caught, Registered, Collected, Missing, Unregistered, LivingDex, ShinyDex, Forms,
-    Legality, Stats, Training, Shiny, Original, Working, Representation, Provenance, Hash, Trainer, MovePP, DVs, Experience, Pokerus, CatchRate, Met, Atlas
+    Legality, Stats, Training, Shiny, Original, Working, Representation, Provenance, Hash, Trainer, MovePP, DVs, Experience, Pokerus, CatchRate, Met, Atlas, UniversalTransfer
 }
 
 public static class Glossary
 {
     public static (string Title,string Text) Get(HelpTopic topic)=>topic switch
     {
+        HelpTopic.UniversalTransfer=>("Universal Transfer","Custom conversion between game formats. Dexarium remembers data the destination cannot store. Review synthetic values and keep your archive; exported Pokémon alone cannot restore that history. Existing transfer rules stay separate."),
         HelpTopic.Atlas=>("Save Atlas","Each game lights up when it has a labeled save. Shared layouts need a game label in the Analyzer. The dotted paths group games by generation and do not indicate transfer compatibility."),
         HelpTopic.MovePP=>("Power Points","PP is how many times a move can be used. PP Ups raise the maximum. Changing a move resets its boosts and fills its PP."),
         HelpTopic.DVs=>("Linked traits","Color, gender and Unown letters depend on DVs. Changing one can affect other traits. Review the new stats and appearance before saving."),

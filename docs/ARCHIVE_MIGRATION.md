@@ -27,6 +27,8 @@ With the .NET 10 SDK, the equivalent command is `dotnet run --project src/Dexari
 
 ## Compatibility limits and tests
 
+Universal preservation uses a schema-1 envelope inside the existing v2 attribute-extension mechanism. It does not change ZIP version/schema, automatically modify a v2 archive on open, synthesize past conversion evidence or add a second migration. Legacy v2 archives remain readable without the envelope. Existing v1→v2 migration remains the prerequisite for collection features; its original-byte and failure-recovery guarantees still apply. Unsupported Universal schemas are rejected rather than silently repaired. See [Universal Transfer](UNIVERSAL_TRANSFER_PLAN.md) for the current implementation boundary.
+
 - The CLI handles implemented v1 Red/Blue archives. It rejects unknown versions, unsupported save parsers, unsupported structural extensions, corrupted data, existing targets and v2 input. See [limits](ARCHIVE_FORMAT.md). Larger graphs can exceed the v2 caps even when v1 fits.
 - The original database is a derived index. It is rebuilt, not copied. Nonstandard private SQL extensions and external backups are not migrated. Keep v1 independently. Historical activity is not synthesized.
 - A pre-alias synthetic v1 archive produced by the earlier app migrated successfully. Independent inspection verified unchanged source, byte-identical catalog.json and two original saves, five captured entities, manifest hashes, SQLite schema 2, integrity and zero foreign-key violations. Desktop smoke checks passed on v1 and v2. Regression tests cover simulated catalog failure, corrupt input, existing targets, unknown JSON metadata and missing optional fields.
