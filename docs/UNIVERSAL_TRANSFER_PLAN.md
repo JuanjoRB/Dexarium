@@ -6,6 +6,8 @@ Universal Transfer is a separate custom conversion mode, never an authentic trad
 
 Phases 1–5 are implemented. Phase 6 includes synthetic qualification of 49 directed generation-pair samples, representative incoming/return paths in all 28 supported game contexts, shiny/ordinary round trips, edit choices and archive recovery. This is not exhaustive coverage of every Pokémon/form/item/language combination. Hardware and visual acceptance remain manual. Unsupported combinations fail closed; no restoration is promised without verified bytes and lineage.
 
+The guided move-resolution assistant extends these boundaries without changing archive v2 or Authentic Transfer. `UniversalMoveLearning` queries the pinned `GameData.GetLearnSource` / `ILearnSource`, exact-game initial moves, level-bounded `EvoCriteria`, pre-evolutions and `EncounterMovesetGenerator`; optional same-game preserved legality evidence is checked with `LegalityAnalysis`. `UniversalMoveReview` carries named conflicts and verified candidate sets through `TransferPreview`. Namespaced `move.<slot>` choices are revalidated before encoding, move/PP readback and transactional save composition. The destination context's `moveResolution` schema-1 extension records choices; original bytes remain authoritative. UI suggestions are explicit actions, never an implicit conversion policy. See [the user guide](UNIVERSAL_TRANSFER.md) for pinned tutor-data limitations and manual acceptance.
+
 ## Verified source boundaries
 
 | File / insertion point | Current behavior and required Universal boundary |

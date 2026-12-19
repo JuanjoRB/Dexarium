@@ -36,11 +36,14 @@ public class UniversalTransferTests : IDisposable
             5=>("White 2",GenerationFiveTests.Make("White 2",species:25)),
             6=>("Omega Ruby",GenerationSixTests.Make(GameVersion.OR,species:25)),
             _=>("Ultra Moon",GenerationSevenTests.Make(GameVersion.UM,species:25))};
-        if(customize!=null){
+        {
             var slot=engine.Analyze(bytes).Pokemon.First(p=>p.Box>0);
             Assert.True(SaveUtil.TryGetSaveFile(bytes.ToArray(),out var parsed));
             var pokemon=parsed.GetBoxSlotAtIndex(slot.Box-1,slot.Slot-1);
-            customize(pokemon);
+            // These preservation tests need an ordinary move shared by all games,
+            // rather than the old synthetic Pikachu-with-Tackle fixture.
+            if(pokemon.Species==25){pokemon.Move1=(ushort)Move.ThunderWave;pokemon.Move1_PP=20;pokemon.Move1_PPUps=0;}
+            customize?.Invoke(pokemon);
             parsed.SetBoxSlotAtIndex(pokemon,slot.Box-1,slot.Slot-1);
             bytes=parsed.Write().ToArray();
         }
@@ -329,5 +332,112 @@ public class UniversalTransferTests : IDisposable
         Assert.Equal(4321,record.Trainer.Sid);
         Assert.Contains(record.Fields,f=>f.Key=="SID16" && f.Origin=="Source");
         Assert.True(record.To.Additional!.ContainsKey("recoveredRepresentation"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GuidedKadabraChoicesPreserveAndRestoreMovesOrRollBackFailedWrite(bool fail)
+    {
+        var source=Import(7,p=>{
+            p.Species=64;p.CurrentLevel=40;
+            p.Move1=(ushort)Move.Psyshock;p.Move2=(ushort)Move.DazzlingGleam;
+            p.Move3=(ushort)Move.Psychic;p.Move4=(ushort)Move.Recover;
+            p.Move1_PPUps=3;p.Move2_PPUps=2;p.Move3_PPUps=2;p.Move4_PPUps=1;
+            p.Move1_PP=13;p.Move2_PP=9;p.Move3_PP=8;p.Move4_PP=10;
+        });
+        var destination=Import(1);var member=Deposit(source);
+        var original=library.Bank.Representations.Single(r=>r.PokemonId==member && r.Kind=="Original");
+        var originalBytes=library.Bank.Binaries[original.Sha256].ToArray();
+        var originals=library.Current!.AllSaves.ToDictionary(s=>s.Info.Id,s=>s.Bytes.ToArray());
+        var before=File.ReadAllBytes(library.PathName!);
+        var pending=library.PreviewTransfer(member,destination,1,universal:true);
+        Assert.False(pending.Compatible);
+        Assert.Equal(["Psyshock","Dazzling Gleam"],pending.Moves.Where(m=>!m.Resolved).Select(m=>m.Name));
+        Assert.Equal(before,File.ReadAllBytes(library.PathName!)); // Preview, cancellation and partial choices never publish.
+        Assert.Throws<InvalidOperationException>(()=>library.Transfer(pending,true));
+        var choices=new Dictionary<string,string>{{"move.1",((ushort)Move.Psybeam).ToString()}};
+        Assert.False(library.PreviewTransfer(member,destination,1,universal:true,universalDecisions:choices).Compatible);
+        choices["move.2"]=((ushort)Move.Reflect).ToString();
+        var plan=library.PreviewTransfer(member,destination,1,universal:true,universalDecisions:choices);
+        Assert.True(plan.Compatible,plan.Blocked);
+        Assert.All(plan.Moves,m=>Assert.True(m.Resolved));
+        Assert.Contains("Psyshock → Psybeam",plan.Warning);
+        Assert.Contains("Dazzling Gleam → Reflect",plan.Warning);
+        Assert.Equal(before,File.ReadAllBytes(library.PathName!));
+        if(fail){
+            var baseline=library.Current;store.Fail=true;
+            Assert.Throws<IOException>(()=>library.Transfer(plan,true));
+            Assert.Same(baseline,library.Current);
+            Assert.Equal("Bank",library.Bank.Current(member).Kind);
+            Assert.DoesNotContain(library.Bank.Representations,UniversalPreservation.HasRecord);
+            Assert.Equal(before,File.ReadAllBytes(library.PathName!));
+        }else{
+            library.Transfer(plan,true);
+            var rep=library.Bank.Representations.Single(r=>r.Id==library.Bank.Pokemon.Single(p=>p.Id==member).Preferred);
+            var record=UniversalPreservation.Read(rep)!;
+            Assert.Equal("Psyshock",record.To.Additional!["moveResolution"].GetProperty("reviews")[0].GetProperty("Name").GetString());
+            Assert.Contains(record.Fields,f=>f.Key=="Move1" && f.Before.Value!.Value.GetInt32()==(ushort)Move.Psyshock && f.After.Value!.Value.GetInt32()==(ushort)Move.Psybeam);
+            var save=library.Current!.Saves.Single(s=>s.Info.Id==destination);
+            Assert.True(SaveUtil.TryGetSaveFile(save.WorkingBytes!,out var parsed));
+            var inserted=parsed.GetBoxSlotAtIndex(0,(plan.Target.FirstFree??plan.Target.Used+1)-1);
+            Assert.Equal((ushort)Move.Psybeam,inserted.Move1);Assert.Equal(0,inserted.Move1_PPUps);
+            Assert.Equal(inserted.GetMovePP(inserted.Move1,0),inserted.Move1_PP);
+            Assert.Equal((ushort)Move.Psychic,inserted.Move3);Assert.Equal(8,inserted.Move3_PP);Assert.Equal(2,inserted.Move3_PPUps);
+            library.MoveFromSave([member],box);
+            var back=library.PreviewTransfer(member,source,original.Source!.Box,returning:true,universal:true);
+            Assert.True(back.Compatible,back.Blocked);library.Transfer(back,true);
+            var restored=library.Bank.Representations.Single(r=>r.Id==library.Bank.Pokemon.Single(p=>p.Id==member).Preferred);
+            Assert.Equal(originalBytes,library.Bank.Binaries[restored.Sha256]);
+            library.Close();library.Open(Path.Combine(folder,"universal.dexarium"),false); // Preservation survives reopening.
+        }
+        Assert.Equal(originalBytes,library.Bank.Binaries[original.Sha256]);
+        foreach(var save in library.Current!.AllSaves)Assert.Equal(originals[save.Info.Id],save.Bytes);
+    }
+
+    [Theory]
+    [InlineData("current",(ushort)Move.Thunderbolt)]
+    [InlineData("earlier",(ushort)Move.ThunderWave)]
+    public void LaterMoveAndPPEditsRequireExplicitReturnChoices(string choice,ushort expected)
+    {
+        var source=Import(7,p=>p.CurrentLevel=50);var destination=Import(1);var member=Deposit(source);
+        var original=library.Bank.Representations.Single(r=>r.PokemonId==member && r.Kind=="Original");
+        var first=library.PreviewTransfer(member,destination,1,universal:true);
+        Assert.True(first.Compatible,first.Blocked);library.Transfer(first,true);
+        library.MoveFromSave([member],box);
+        library.AcceptEdit(library.PreviewEdit(library.EditBank(member),new Dictionary<string,string>{
+            {"move0",((ushort)Move.Thunderbolt).ToString()},{"pp0","5"},{"up0","1"}}));
+        var pending=library.PreviewTransfer(member,source,original.Source!.Box,returning:true,universal:true);
+        Assert.False(pending.Compatible);Assert.Contains(pending.Decisions,d=>d.Key=="Move1");
+        var choices=pending.Decisions.ToDictionary(d=>d.Key,_=>choice);
+        var plan=library.PreviewTransfer(member,source,original.Source.Box,returning:true,universal:true,universalDecisions:choices);
+        Assert.True(plan.Compatible,plan.Blocked);library.Transfer(plan,true);
+        var rep=library.Bank.Representations.Single(r=>r.Id==library.Bank.Pokemon.Single(p=>p.Id==member).Preferred);
+        var raw=engine.ExportSeventh(rep.Format.Id,library.Bank.Binaries[rep.Sha256],false);
+        var p=new PK7(raw);
+        Assert.Equal(expected,p.Move1);
+        Assert.Equal(choice=="current"?5:20,p.Move1_PP);
+        Assert.Equal(choice=="current"?1:0,p.Move1_PPUps);
+        Assert.Equal(1,library.Bank.Representations.Count(r=>r.PokemonId==member && r.Kind=="Edited"));
+        Assert.Equal(choice,UniversalPreservation.Read(rep)!.To.Additional!["restorationChoices"].GetProperty("Move1").GetString());
+    }
+
+    [Fact]
+    public void ExplicitEmptyChoiceCompactsRemainingMovesTogetherWithTheirPP()
+    {
+        var source=Import(7,p=>{
+            p.Species=129;p.CurrentLevel=5;p.Move1=(ushort)Move.Psyshock;p.Move2=(ushort)Move.Splash;
+            p.Move1_PP=9;p.Move2_PPUps=2;p.Move2_PP=30;
+        });
+        var destination=Import(1);var member=Deposit(source);
+        var pending=library.PreviewTransfer(member,destination,1,universal:true);
+        Assert.False(pending.Compatible);Assert.Empty(pending.Moves[0].Candidates);
+        var plan=library.PreviewTransfer(member,destination,1,universal:true,universalDecisions:new Dictionary<string,string>{{"move.1","0"}});
+        Assert.True(plan.Compatible,plan.Blocked);library.Transfer(plan,true);
+        var save=library.Current!.Saves.Single(s=>s.Info.Id==destination);
+        Assert.True(SaveUtil.TryGetSaveFile(save.WorkingBytes!,out var parsed));
+        var inserted=parsed.GetBoxSlotAtIndex(0,(plan.Target.FirstFree??plan.Target.Used+1)-1);
+        Assert.Equal((ushort)Move.Splash,inserted.Move1);Assert.Equal(30,inserted.Move1_PP);Assert.Equal(2,inserted.Move1_PPUps);
+        Assert.Equal(0,inserted.Move2);Assert.Equal(0,inserted.Move2_PP);Assert.Equal(0,inserted.Move2_PPUps);
     }
 }

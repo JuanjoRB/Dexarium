@@ -41,7 +41,7 @@ public sealed partial class Shell
             consoleSource.IsVisible=mode.SelectedIndex==0 && member.Rep.Format.Generation is 1 or 2 && save.Info.Format.StartsWith("3ds7-");
             plan=Bank.PreviewTransfer(save.Info.Id,target.Box,returning,consoleSource.IsVisible && vc.SelectedIndex>0?languages[vc.SelectedIndex]:null,
                 universal:mode.SelectedIndex==1,universalDecisions:decisions);
-            var result=Stack(8,Stamp(plan.Compatible?"Compatible":"Unavailable",plan.Compatible?P.Good:P.Accent));
+            var result=Stack(8,Stamp(plan.Compatible?"Compatible":plan.Moves.Any(m=>!m.Resolved)?"Move choices needed":"Unavailable",plan.Compatible?P.Good:P.Accent));
             result.Children.Add(Txt($"{save.Info.Display()} · Gen {plan.Generation} · {target.Name}",16,bold:true));
             if(plan.Compatible)
             {
@@ -69,6 +69,50 @@ public sealed partial class Shell
                     Refresh();
                 };
                 result.Children.Add(choice);
+            }
+            if(plan.Universal && plan.Moves.Length>0){
+                result.Children.Add(Rule());
+                result.Children.Add(Txt("Moves · before and after",18,bold:true));
+                result.Children.Add(Txt("An older game may not have a move, or this Pokémon may learn it differently there. Choose each replacement yourself, or try suggestions and review them. Nothing changes until you approve the whole transfer.",14));
+                result.Children.Add(Txt("Suggested replacements use this game's learning data at the current level. A TM/HM or tutor may still need to be obtained in your game. They do not prove a legitimate encounter.",14,P.Soft));
+                if(plan.Moves.Any(m=>!m.Resolved))result.Children.Add(Command("Suggest available replacements",()=>{
+                    var suggestions=UniversalText.SuggestMoves(plan.Moves,decisions);
+                    foreach(var entry in suggestions)decisions[entry.Key]=entry.Value;
+                    Refresh();
+                }));
+                foreach(var move in plan.Moves){
+                    result.Children.Add(Txt(UniversalText.MoveSummary(move),16,move.Resolved?P.Good:P.Accent,bold:true));
+                    if(move.State==UniversalMoveState.Compatible && move.Choice==null)continue;
+                    result.Children.Add(Txt(move.Reason,14));
+                    if(move.Candidates.Length==0)result.Children.Add(Txt("No ordinary replacement is available with the other selected moves. You can explicitly leave this slot empty if another usable move remains, or cancel.",14,P.Accent));
+                    var labels=new List<string>{"Choose before continuing"};
+                    var values=new List<string?>{null};
+                    foreach(var candidate in move.Candidates){
+                        labels.Add($"{candidate.Name} · {candidate.Type} · {candidate.Method}");
+                        values.Add(candidate.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    }
+                    if(move.State==UniversalMoveState.HistoryRequired){labels.Add("Keep "+move.Name+" · I accept that its learning history is unverified");values.Add("history");}
+                    labels.Add("Leave this slot empty · remember the original in Dexarium");values.Add("0");
+                    var picker=Options("Resolution for move "+move.Slot+" · "+move.Name,labels.ToArray(),Math.Max(0,values.IndexOf(move.Choice)));
+                    picker.SelectionChanged+=(_,_)=>{
+                        var selected=values.ElementAtOrDefault(picker.SelectedIndex);
+                        if(selected==null)decisions.Remove(move.Key);else decisions[move.Key]=selected;
+                        Refresh();
+                        // Refresh reconstructs the preview. Return keyboard focus
+                        // to the same named selector so arrow/tab navigation works.
+                        Avalonia.Threading.Dispatcher.UIThread.Post(()=>{
+                            if(feedback.Content is Control content)
+                                Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(content).OfType<ComboBox>()
+                                    .FirstOrDefault(c=>AutomationProperties.GetName(c)==AutomationProperties.GetName(picker))?.Focus();
+                        });
+                    };
+                    result.Children.Add(picker);
+                    result.Children.Add(new Expander {Header="Learning and restoration details",Content=Txt(
+                        $"Original: {move.Name}, {move.PP} remaining PP, {move.PPUps} PP Ups. "+
+                        "Replacing a move gives it full base PP and no PP Ups; its earlier use counts stay preserved. Explicitly emptying a slot shifts remaining moves up with their use counts. "+
+                        "Move choices here take priority over earlier move-field restoration choices. Original moves, relearn moves and encounter details stay in immutable archive representations. "+
+                        "An unchanged return restores remembered moves. Later edits require your choices. An exported Pokémon file alone cannot restore that history.",14)});
+                }
             }
             feedback.Content=result;
             UpdateConfirmation();

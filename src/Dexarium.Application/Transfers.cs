@@ -9,6 +9,7 @@ public sealed record TransferPreview(Guid Member,Guid Save,int Generation,Storag
     public bool Universal {get;init;}
     public UniversalField[] Changes {get;init;}=[];
     public UniversalDecision[] Decisions {get;init;}=[];
+    public UniversalMoveReview[] Moves {get;init;}=[];
 }
 
 public sealed class TransferCompatibility(ITransferCodec codec,Registry registry)
@@ -104,8 +105,9 @@ public sealed partial class Library
         var target=Targets(saveId).SingleOrDefault(t=>t.Box==box)??new StorageTarget(box,0,0);
         UniversalField[] changes=[];
         UniversalDecision[] decisions=[];
+        UniversalMoveReview[] moves=[];
         TransferPreview Preview(string? reason,string warning="",string hash="")=>
-            new(member,saveId,generation,target,returning,reason,warning,revision!,hash){Universal=universal,Changes=changes,Decisions=decisions};
+            new(member,saveId,generation,target,returning,reason,warning,revision!,hash){Universal=universal,Changes=changes,Decisions=decisions,Moves=moves};
         try
         {
             if(adapter is not ITransferStorage storage || codec is not ITransferCodec converter || target.Capacity==0)
@@ -135,6 +137,7 @@ public sealed partial class Library
                 var draft=custom.PrepareUniversal(Bank,rep.Id,save.Info,save.WorkingBytes??save.Bytes,box==0,universalDecisions);
                 changes=draft.Fields;
                 decisions=draft.Decisions;
+                moves=draft.Moves;
                 var attributes=UniversalPreservation.Prepare(Bank,rep.Id,draft.Payload.Format,draft.Payload.Bytes,
                     draft.Payload.Observations,draft.From,draft.To,draft.Trainer,draft.Fields,draft.Engine,saves:Current.AllSaves);
                 payload=draft.Payload with {Observations=attributes};
@@ -152,6 +155,7 @@ public sealed partial class Library
         catch(Exception e) when(e is InvalidDataException or InvalidOperationException or ArgumentException)
         {
             if(e is UniversalChoicesRequired pending)decisions=pending.Choices;
+            if(e is UniversalMovesRequired pendingMoves)moves=pendingMoves.Moves;
             return (Preview(e.Message),null);
         }
     }

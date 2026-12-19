@@ -40,7 +40,7 @@ public sealed partial class PkhexEngine : IUniversalCodec
     }
     static bool SameValue(UniversalValue a,UniversalValue b)=>
         JsonElement.DeepEquals(JsonSerializer.SerializeToElement(a),JsonSerializer.SerializeToElement(b));
-    static string GameName(GameVersion version)=>UniversalGames.FirstOrDefault(p=>p.Value==version).Key??"an unrecorded game";
+    internal static string GameName(GameVersion version)=>UniversalGames.FirstOrDefault(p=>p.Value==version).Key??"an unrecorded game";
     static string AbilityName(int ability)=>ability>0?GameInfo.GetStrings("en").Ability.ElementAtOrDefault(ability)??"an unsupported ability":"no stored ability";
 
     static void UniversalPersonality(PKM target,PKM source,int generation,string seed)
@@ -149,8 +149,6 @@ public sealed partial class PkhexEngine : IUniversalCodec
             throw new InvalidDataException("This species or form does not exist as a stored Pokémon in the destination game. Dexarium will not replace it with a different form.");
         if(generation==3 && party && source.Species==386)
             throw new InvalidDataException("Deoxys has game-specific party stats. Choose PC storage so Dexarium does not substitute a different battle form.");
-        if(source.Moves.Any(move=>move>save.MaxMoveID))
-            throw new InvalidDataException("One of this Pokémon's moves does not exist in the destination. No move has been replaced. Cancel and explicitly edit the moves first if you want to continue.");
         if(source.HeldItem!=0 && (generation<=3 && source.Format!=generation || source.Format<=3 && generation!=source.Format ||
             !save.HeldItems.Contains((ushort)source.HeldItem)))
             throw new InvalidDataException("The held item cannot be carried safely to this destination. Remove it explicitly before converting; Dexarium keeps the original representation.");
@@ -292,9 +290,31 @@ public sealed partial class PkhexEngine : IUniversalCodec
                 target.RefreshAbility(index);
             }
         }
-        if(Enumerable.Range(0,4).Any(i=>!Accepted("Move"+(i+1),target.GetMove(i)==source.GetMove(i))))
-            throw new InvalidDataException("A move would change without an approved choice. Dexarium has blocked the conversion rather than replacing it.");
-        var pp=PPValues(target);var boosts=Boosts(target);
+        // Read intended IDs from the untruncated source, or from the remembered
+        // destination on restoration. Old formats cannot store modern move IDs.
+        var intended=restoring?target.Moves:source.Moves;
+        var pp=PPValues(restoring?target:source);var boosts=Boosts(restoring?target:source);
+        var moveReview=UniversalMoveLearning.Review(target,game,save.MaxMoveID,intended,pp,boosts,decisions,restoring?target.Context:source.Context,restoring?target:source);
+        if(moveReview.Any(m=>!m.Resolved))throw new UniversalMovesRequired(moveReview);
+        bool movesSelected=moveReview.Any(m=>m.Choice!=null);
+        var selectedMoves=intended.ToArray();
+        foreach(var review in moveReview){
+            int i=review.Slot-1;
+            if(review.Choice==null || review.Choice=="history")continue;
+            ushort selected=ushort.Parse(review.Choice,System.Globalization.CultureInfo.InvariantCulture);
+            if(selected==selectedMoves[i])continue;
+            selectedMoves[i]=selected;
+            boosts[i]=0;
+            pp[i]=selected==0?0:target.GetMovePP(selected,0);
+        }
+        // Explicit removal shifts the remaining slots together with their PP.
+        if(moveReview.Any(m=>m.Choice=="0")){
+            var kept=Enumerable.Range(0,4).Where(i=>selectedMoves[i]!=0).Select(i=>(selectedMoves[i],pp[i],boosts[i])).ToArray();
+            selectedMoves=new ushort[4];pp=new int[4];boosts=new int[4];
+            for(int i=0;i<kept.Length;i++)(selectedMoves[i],pp[i],boosts[i])=kept[i];
+        }
+        (target.Move1,target.Move2,target.Move3,target.Move4)=(selectedMoves[0],selectedMoves[1],selectedMoves[2],selectedMoves[3]);
+        (target.Move1_PPUps,target.Move2_PPUps,target.Move3_PPUps,target.Move4_PPUps)=(boosts[0],boosts[1],boosts[2],boosts[3]);
         bool ppChanged=false;
         for(int i=0;i<4;i++){
             int maximum=target.GetMove(i)==0?0:target.GetMovePP(target.GetMove(i),boosts[i]);
@@ -316,6 +336,8 @@ public sealed partial class PkhexEngine : IUniversalCodec
         if(target is PK4 four)CheckFourthForm((SAV4)save,four);
         byte[] bytes=Encode(format,target,length);
         var check=Decode(format,bytes.ToArray());
+        if(!check.Moves.SequenceEqual(selectedMoves) || !PPValues(check).SequenceEqual(pp) || !Boosts(check).SequenceEqual(boosts))
+            throw new InvalidDataException("The destination did not retain the reviewed moves and use counts. Nothing has changed.");
         if(check.Species!=source.Species || !Accepted("TID16",check.TID16==source.TID16) || generation>=3 && source.Format>=3 && !Accepted("SID16",check.SID16==source.SID16) ||
             check.IsShiny!=source.IsShiny || generation>=2 && source.Format>=2 && check.Gender!=source.Gender || check.Form!=source.Form ||
             !Accepted("OriginalTrainerName",check.OriginalTrainerName==source.OriginalTrainerName) || !Accepted("Nickname",check.Nickname==source.Nickname) ||
@@ -323,6 +345,9 @@ public sealed partial class PkhexEngine : IUniversalCodec
             throw new InvalidDataException("The encoded Pokémon did not preserve the required identity. Nothing has been changed.");
         var after=UniversalSnapshot(check);
         foreach(var question in questions){
+            // The later, explicit move assistant is the final choice for move
+            // fields; all earlier choices and raw bytes remain preserved.
+            if(movesSelected && question.Key.StartsWith("Move",StringComparison.Ordinal))continue;
             var chosen=decisions![question.Key]=="current"?question.Current:question.Earlier;
             if(!SameValue(after.GetValueOrDefault(question.Key)??UniversalValue.Missing(),chosen))
                 throw new InvalidDataException("Some selected values depend on each other and cannot be encoded together. Review the choices or cancel; no Pokémon or save has changed.");
@@ -330,6 +355,11 @@ public sealed partial class PkhexEngine : IUniversalCodec
         if(decisions is {Count:>0})to=to with {Additional=new(to.Additional!){["restorationChoices"]=
             JsonSerializer.SerializeToElement(questions.ToDictionary(q=>q.Key,q=>decisions[q.Key]))}};
         if(clearCaught)to=to with {Additional=new(to.Additional!){["syntheticCaughtDataCleared"]=JsonSerializer.SerializeToElement(true)}};
+        to=to with {Additional=new(to.Additional!){["moveResolution"]=JsonSerializer.SerializeToElement(new {
+            schema=1,game=destination.Game,level=target.CurrentLevel,species=target.Species,form=target.Form,
+            reviews=moveReview.Select(m=>new {m.Slot,m.Original,m.Name,m.PP,m.PPUps,m.State,m.Reason,m.Choice,m.Result}),
+            finalMoves=selectedMoves,finalPP=pp,finalPPUps=boosts,
+            restoration="Original moves, PP, PP Ups, relearn moves and encounter history remain in immutable ancestor bytes. Restoration requires this archive."})}};
         bool Meaningful(UniversalValue value)=>value.Present && value.Value is {} json && (json.ValueKind switch {
             JsonValueKind.Null or JsonValueKind.False=>false,JsonValueKind.Number=>!json.TryGetDecimal(out var number) || number!=0,
             JsonValueKind.String=>!string.IsNullOrEmpty(json.GetString()),_=>true});
@@ -370,6 +400,7 @@ public sealed partial class PkhexEngine : IUniversalCodec
             (source.Format==1 && generation==2 && !recovered?$"Generation I does not display gender. In Generation II it is determined by the talent values; this result is {(target.Gender==0?"male":target.Gender==1?"female":"genderless")}. ":"")+
             (source.Format>2 && generation<=2 && !restoring?"This older format cannot store the source game's full origin and encounter details. Incompatible caught-data is left unrecorded rather than mapped to a plausible capture place. The original trainer profile and encounter values remain preserved in Dexarium. ":"")+
             (restoring?"Dexarium is restoring a verified earlier representation. Any edits made since conversion require your field-by-field choices. Both earlier and current bytes remain in the archive. ":"")+
+            (movesSelected?"You explicitly reviewed these moves: "+string.Join("; ",moveReview.Where(m=>m.Choice!=null).Select(m=>$"{m.Name} → {m.Result}"))+". Replacements start with no PP Ups and full base PP. Empty slots are compacted with their remaining move-use counts. Original moves, PP, PP Ups and learning history remain in the archive for restoration. ":"")+
             (recalculate?"Party battle stats are recalculated and battle status is cleared; the earlier battle state remains archived. ":
                 !party?"PC storage does not carry party-only battle stats. Their earlier values remain in the archive. ":"")+
             (trainingChanges.Length>0?$"Stat changes are {trainingChanges}. Earlier games share Special stats, and modern games limit total training. Every original training value remains remembered. ":"")+
@@ -380,6 +411,6 @@ public sealed partial class PkhexEngine : IUniversalCodec
         var trainer=new UniversalTrainer(original.Id,root.OriginalTrainerName,root.TID16,root.Format<=2?null:root.SID16,
             root.Format<=2?$"{root.Context}/international-8bit":$"{root.Context}/language-{root.Language}",Convert.ToHexString(root.OriginalTrainerTrash));
         return new(new(new(format,generation,destination.Game),bytes,Observe(check),explanation),from,to,trainer,fields,
-            typeof(PKM).Assembly.GetName().Version!.ToString(),explanation){Decisions=questions.ToArray()};
+            typeof(PKM).Assembly.GetName().Version!.ToString(),explanation){Decisions=questions.ToArray(),Moves=moveReview};
     }
 }
