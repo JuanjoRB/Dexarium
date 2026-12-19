@@ -66,8 +66,8 @@ public class Program : Avalonia.Application
         Styles.Add(new Style(x=>x.Is<TemplatedControl>())
         {
             Setters={
-                new Setter(TemplatedControl.FontFamilyProperty,Shell.Pixel),
-                new Setter(TemplatedControl.FontSizeProperty,18d)
+                new Setter(TemplatedControl.FontFamilyProperty,ReadableUi.BodyFont),
+                new Setter(TemplatedControl.FontSizeProperty,16d)
             }
         });
         RequestedThemeVariant = ThemeVariant.Dark;

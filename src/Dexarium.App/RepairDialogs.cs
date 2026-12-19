@@ -50,9 +50,9 @@ public sealed partial class Shell
             if(preview.CanAccept)
             {
                 body.Children.Add(Rule());
-                body.Children.Add(Columns("*,*,*",Txt("Field",14,bold:true),Txt("Before",14,bold:true),Txt("After",14,bold:true)));
                 foreach(var change in preview.Changes)
-                    body.Children.Add(Columns("*,*,*",Txt(change.Field,13),Txt(change.Before,13,P.Soft),Txt(change.After,13,P.Good)));
+                    body.Children.Add(ReadableUi.Comparison(VisualTheme,change.Field,change.Before,change.After,
+                        "Proposed by the selected operation; nothing changes until you accept.","Earlier version remains available","Before","Proposed result"));
                 body.Children.Add(Rule());
                 body.Children.Add(Txt("Accepting adds a new Bank version. Earlier versions and saves stay intact.",14,P.Soft));
             }

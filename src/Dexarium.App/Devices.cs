@@ -101,14 +101,11 @@ public sealed partial class Shell
         panel.Children.Add(CopyLog(()=>session.DiagnosticLog));
         bool successful=session.State is ReceptionState.Connected or ReceptionState.Received;
         bool failed=session.State==ReceptionState.Failed;
-        string color=successful?P.Good:failed?P.Accent:P.Text;
         string label=session.State switch{
             ReceptionState.Connected=>"Connection established",ReceptionState.Received=>"Save received",
             ReceptionState.Failed=>"Connection or transfer failed",ReceptionState.Receiving=>"Receiving save",
             ReceptionState.Pairing=>"Pairing",_=>"Receiver status"};
-        var notice=Box(Stack(6,Txt(label,18,color,true),Txt(session.Notice,15,color)),12,P.Surface,true);
-        notice.BorderBrush=Ink(color);
-        panel.Children.Add(notice);
+        panel.Children.Add(ReadableUi.Status(VisualTheme,successful?UiTone.Success:failed?UiTone.Error:UiTone.Information,label,session.Notice));
         if(session.Pending is {} offer)
         {
             var a=offer.Report;

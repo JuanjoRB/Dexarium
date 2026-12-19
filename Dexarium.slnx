@@ -15,4 +15,5 @@
 <Project Path="tests/Dexarium.Engine.Tests/Dexarium.Engine.Tests.csproj" />
 <Project Path="tests/Dexarium.SaveAdapters.Tests/Dexarium.SaveAdapters.Tests.csproj" />
 <Project Path="tests/Dexarium.Integration.Tests/Dexarium.Integration.Tests.csproj" />
+<Project Path="tests/Dexarium.App.Tests/Dexarium.App.Tests.csproj" />
 </Solution>

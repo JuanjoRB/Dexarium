@@ -123,12 +123,12 @@ public sealed partial class Shell
             draft=preview;
             Header();
             var pane=Stack(9,Txt(draft.Undo?"Undo last edit":"Review changes",20,bold:true),
-                Txt($"Legality · {draft.Before.Status.Label()} → {draft.After.Status.Label()}",14,P.Soft),
-                Columns("1.2*,*,*",Stamp("Field"),Stamp("Before"),Stamp("After")),Rule());
+                Txt($"Legality · {draft.Before.Status.Label()} → {draft.After.Status.Label()}",14,P.Soft),Rule());
             var encoded=Stack(6);
             foreach(var c in draft.Changes)
             {
-                var line=Columns("1.2*,*,*",Txt(c.Field,14,bold:true),Txt(c.Before,14,P.Soft),Txt(c.After,14,P.Good));
+                var line=ReadableUi.Comparison(VisualTheme,c.Field,c.Before,c.After,"Your proposed edit; review before accepting.",
+                    "Earlier version remains available","Before","After edit");
                 if(c.Field.EndsWith(" bytes"))encoded.Children.Add(line);
                 else pane.Children.Add(line);
             }

@@ -10,14 +10,15 @@ namespace Dexarium.App;
 public sealed partial class Shell
 {
     string StatusColor(LegalityStatus status)=>status switch {
-        LegalityStatus.Legal or LegalityStatus.Fishy=>P.Good,
-        LegalityStatus.Illegal=>P.Accent,_=>P.Soft
+        LegalityStatus.Legal=>P.Good,LegalityStatus.Fishy=>P.Warning,
+        LegalityStatus.Illegal=>P.Error,_=>P.Info
     };
 
     Control LegalityDetails(LegalityResult result)
     {
-        var panel=Stack(6,Columns("*,Auto",Explain(Txt("Legality",14,bold:true),HelpTopic.Legality),
-            Txt(result.Status.Label(),14,StatusColor(result.Status),true)));
+        var tone=result.Status switch {LegalityStatus.Legal=>UiTone.Success,LegalityStatus.Fishy=>UiTone.Attention,
+            LegalityStatus.Illegal=>UiTone.Error,_=>UiTone.Information};
+        var panel=Stack(12,Explain(Txt("Legality",16,bold:true),HelpTopic.Legality),ReadableUi.Status(VisualTheme,tone,result.Status.Label()));
         if(result.Status==LegalityStatus.Fishy)
             panel.Children.Add(Txt(LegalityText.Note,13,P.Soft));
         foreach(var issue in result.Issues)
@@ -25,7 +26,7 @@ public sealed partial class Shell
             bool note=issue.Status==LegalityStatus.Fishy;
             var text=issue.Explanation();
             if(note && result.Status==LegalityStatus.Illegal)text="Separate note · "+text;
-            panel.Children.Add(Txt(text,13,note?P.Text:StatusColor(issue.Status)));
+            panel.Children.Add(ReadableUi.Card(VisualTheme,note?"Note to review":"Check result",Txt(text,14,note?P.Warning:StatusColor(issue.Status))));
         }
         return Box(panel,8,P.Rail);
     }

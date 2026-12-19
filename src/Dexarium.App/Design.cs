@@ -10,21 +10,26 @@ namespace Dexarium.App;
 internal record Palette(string Ground,string Rail,string Surface,string Line,string Text,string Soft,
     string Accent,string Good,string Selection,string Primary,string OnPrimary,string Focus)
 {
-    public static Palette Night = new("#171A1C","#1D2123","#23282A","#393F40","#F1EDDF","#B2BBB7",
-        "#F38B70","#91C4AC","#42302B","#AC4431","#FFF9EC","#FFD28D");
-    public static Palette Day = new("#F6F3EA","#E9E6DC","#FFFDF5","#CBC9BE","#222826","#525D59",
-        "#9D3929","#27634D","#F2D9CB","#A93F2D","#FFFFFF","#93412B");
+    public string Warning=>Ground==UiTheme.Light.Ground?UiTheme.Light.Attention.Foreground:UiTheme.Dark.Attention.Foreground;
+    public string Info=>Ground==UiTheme.Light.Ground?UiTheme.Light.Information.Foreground:UiTheme.Dark.Information.Foreground;
+    public string Error=>Ground==UiTheme.Light.Ground?UiTheme.Light.Error.Foreground:UiTheme.Dark.Error.Foreground;
+    public static Palette Night = new("#171A1C","#1D2123","#23282A","#667579","#F1EDDF","#B2BBB7",
+        "#F38B70","#9DD6AE","#1E3041","#ADC6D9","#12212D","#A1C9EA");
+    public static Palette Day = new("#F6F3EA","#E9E6DC","#FFFDF5","#7D878B","#222826","#525D59",
+        "#9D3929","#23613E","#EAF3FA","#293F4D","#FFFFFF","#1F577A");
 }
 
 public sealed partial class Shell
 {
     Palette P => light ? Palette.Day : Palette.Night;
+    UiTheme VisualTheme=>light?UiTheme.Light:UiTheme.Dark;
     const int Pad=24, Gap=16, Small=8, Tiny=4, IconSize=20;
     internal static readonly FontFamily Pixel = new("avares://Dexarium.App/Fonts#Jersey 10");
     static readonly FontFamily Mono = new("Menlo, Consolas, monospace");
     static IBrush Ink(string value) => Brush.Parse(value);
     TextBlock Txt(string text,double size=14,string? color=null,bool bold=false,FontFamily? font=null)
-        => new() { Text=text, FontSize=font==null?size+4:size, Foreground=Ink(color??P.Text), FontFamily=font??Pixel,
+        => new() { Text=text, FontSize=font==null?Math.Max(14,size+2):size, LineHeight=(font==null?Math.Max(14,size+2):size)*1.45,
+            Foreground=Ink(color??P.Text), FontFamily=font??ReadableUi.BodyFont,
             FontWeight=bold?FontWeight.SemiBold:FontWeight.Normal,TextWrapping=TextWrapping.Wrap,
             VerticalAlignment=VerticalAlignment.Center };
     TextBlock Caption(string text,string? color=null)=>Txt(text,13,color??P.Soft);
@@ -68,22 +73,23 @@ public sealed partial class Shell
         {
             Content=content, Background=Ink(primary?P.Primary:selected?P.Selection:framed?P.Surface:"Transparent"),
             Foreground=Ink(primary?P.OnPrimary:P.Text),CornerRadius=new CornerRadius(3),
-            BorderBrush=Ink(selected?P.Accent:framed?P.Line:"Transparent"),
+            BorderBrush=Ink(selected?P.Info:framed?P.Line:"Transparent"),
             BorderThickness=selected?new Thickness(3,0,0,0):new Thickness(1),
-            MinHeight=36, Padding=new Thickness(12,Small), HorizontalAlignment=HorizontalAlignment.Stretch,
+            MinHeight=40, Padding=new Thickness(12,Small), HorizontalAlignment=HorizontalAlignment.Stretch,
             HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Center
         };
         AutomationProperties.SetName(b,label);
         b.Click+=(_,_)=>click();
         b.GotFocus+=(_,_)=>{b.BorderBrush=Ink(P.Focus);b.BorderThickness=new Thickness(2);};
-        b.LostFocus+=(_,_)=>{b.BorderBrush=Ink(selected?P.Accent:framed?P.Line:"Transparent");b.BorderThickness=selected?new Thickness(3,0,0,0):new Thickness(1);};
+        b.LostFocus+=(_,_)=>{b.BorderBrush=Ink(selected?P.Info:framed?P.Line:"Transparent");b.BorderThickness=selected?new Thickness(3,0,0,0):new Thickness(1);};
         return b;
     }
     Button Command(string label,Action click,string? glyph=null,bool primary=false,bool selected=false)
     {
-        var color=primary?P.OnPrimary:selected?P.Accent:P.Text;
+        bool destructive=label.StartsWith("Delete",StringComparison.Ordinal) || label.StartsWith("Release",StringComparison.Ordinal);
+        var color=destructive?P.Error:primary?P.OnPrimary:selected?P.Info:P.Text;
         var title=Txt(label,14,color,true);
-        return Press(glyph==null?title:Row(Small,Mark(glyph,color),title),label,click,selected,primary,!primary);
+        return Press(glyph==null?title:Row(Small,Mark(glyph,color),title),label,click,selected,primary&&!destructive,!primary||destructive);
     }
     Control Section(string name,string? caption=null) => Columns("*,Auto",Txt(name,17,P.Text,true),Caption(caption??""));
     Control Pair(string name,string value,string? color=null) =>

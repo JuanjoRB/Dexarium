@@ -4,28 +4,26 @@ The interface treats the archive as the workspace, saves as records and species 
 
 ## Semantic colors
 
-The Palette record in src/Dexarium.App/Design.cs supplies these tokens. Theme selection is stored in ~/.dexarium/theme.txt outside the archive. Night is the default. Only the original landscape and cartridge illustrations have intrinsic colors.
+`UiTheme.cs` is the source of semantic colors. `Design.cs` maps legacy helpers to the same text, success, focus and action tokens. Theme selection remains outside the archive in `~/.dexarium/theme.txt`. Artwork, title identities and collection reward accents retain their visual identity; do not use those accents as generic status signals.
 
-| Role | Night | Day |
+| Meaning | Night foreground / surface | Day foreground / surface |
 |---|---|---|
-| Ground | #171A1C | #F6F3EA |
-| Navigation rail | #1D2123 | #E9E6DC |
-| Surface | #23282A | #FFFDF5 |
-| Separator | #393F40 | #CBC9BE |
-| Text | #F1EDDF | #222826 |
+| Completed, safe, successful | #9DD6AE / #20362B | #23613E / #E9F4EC |
+| Warning or decision needing attention | #F3C66E / #3B301F | #875000 / #FFF2D9 |
+| Error, blocked or destructive | #FFAAA1 / #402625 | #A02B24 / #FCEDEA |
+| Information or preserved history | #A1C9EA / #1E3041 | #1F577A / #EAF3FA |
+| Ordinary text | #F1EDDF / #23282A | #222826 / #FFFDF5 |
 | Secondary text | #B2BBB7 | #525D59 |
-| Accent | #F38B70 | #9D3929 |
-| Verified | #91C4AC | #27634D |
-| Selection | #42302B | #F2D9CB |
-| Primary action | #AC4431 | #A93F2D |
-| On primary | #FFF9EC | #FFFFFF |
-| Focus | #FFD28D | #93412B |
+| Control boundary | #667579 | #7D878B |
+| Primary action label / fill | #12212D / #ADC6D9 | #FFFFFF / #293F4D |
 
-Measured WCAG relative luminance contrast for night/day pairs is 14.92/13.52 for text on ground, 7.59/6.72 for secondary on surface, 5.17/5.10 for accent on selection, 6.33/5.23 for verified on selection and 5.52/6.11 for primary button labels. These checks cover the listed pairs only. Verify native focus, hover, high contrast and accessibility tools separately.
+`ReadableUi.Status` pairs every semantic color with a symbol, meaningful label and accessible name. Blue means remembered history, not a new inventory item. Amber recommendations say **Suggested · not selected**. A selected action still says **final approval needed**. Green **checks passed** does not mean the user has approved the transfer. A genuine blocker takes red priority even while the independent remaining-decision count is nonzero. Neutral actions such as Next do not use destructive red.
+
+Automated relative-luminance tests check semantic text on its own surface, ordinary surface and ground at ≥4.5:1; primary labels and secondary text also meet ≥4.5:1 in the tested pairs. Focus colors and control boundaries meet ≥3:1 against ground/surface. Semantic foreground/surface contrasts range from 5.97:1 to 8.05:1. These are token-pair measurements, not certification of native rendering, disabled controls, OS high-contrast modes or assistive-technology behavior.
 
 ## Type and layout
 
-- Use the Avalonia platform default for body and control text at 14, supporting text at 13, section headings at 17 and page headings at 22–28. Technical values use Menlo with platform fallbacks. Silkscreen is limited to the wordmark and short captions. Its [license](../notices/Silkscreen-OFL.txt) ships with the app.
+- Use `ReadableUi.BodyFont` for body copy and controls: platform sans-serif fallbacks (Segoe UI, Helvetica Neue, Noto Sans, DejaVu Sans). Body text is normally 16, supporting text 14–15, and meaningful headings 18–24. Paragraphs use 1.45 line spacing and wrap; shared detail text is capped at 660 logical pixels. Bold labels and short important values, not long passages. Jersey 10 is reserved for branding and short decorative headings; its [license](../notices/Jersey10-OFL.txt) ships with the app. Technical identifiers can use the existing monospace helper inside advanced views.
 - Space from a four-point base. Use 4 for closely related lines, 8 within controls, 12–16 between controls and 24–32 for larger separations. One-point rules and three-point corners preserve the grid. Selection has a leading bar. Keyboard focus adds a contrasting outline.
 - Native macOS chrome remains intact. The 208-point rail contracts to 168 below 1020. At compact width, recovery and activity move below the library, the original-status column becomes a summary, and slot grids use four columns instead of six. Minimum client size is 800 × 560.
 - The shell owns native dialogs and focus. Workspace owns selected save, cached reports, recent session activity and recovery file counts. It never adds presentation state to portable records. The [audit](UI_AUDIT.md) links the visual and platform references.
@@ -34,7 +32,9 @@ Measured WCAG relative luminance contrast for night/day pairs is 14.92/13.52 for
 
 | Source | Pattern and contract |
 |---|---|
-| Design.cs | Palette, type helpers, grid columns, section titles, label/value rows, buttons, status indicator and ten-cell pixel glyphs |
+| UiTheme.cs / ReadableUi.cs | Semantic tokens, legible text, labeled status notices, grouped cards, individual before/after rows and lazy expandable sections |
+| DetailLayouts.cs / TransferDetails.cs | Per-field group, source value, destination value, reason and preservation state; technical values remain optional |
+| Design.cs | Shared typography, palette mapping, sections, buttons, visible focus and ten-cell pixel glyphs |
 | Shell.cs | Native window, theme preference, shortcuts, drop handling, bitmap cache and SpriteCatalog access |
 | Navigation.cs | Sidebar, contextual toolbar, empty state, overview, activity and settings |
 | Landscape.cs | Original panoramic illustration with integer-aligned steps, anchored to the right edge |
@@ -60,3 +60,11 @@ In a Shell view, use `Explain(Txt("Living Dex"), HelpTopic.LivingDex)` beside a 
 `ContextHelp.cs` uses the active palette, a focus ring, an accessible name and screen-reader help text. Check hover, Tab focus, click, Enter or Space, Escape and focus loss in both themes. Verify the explanation wraps and narrow windows keep the adjacent label readable.
 
 Use **Seen** for encounters and **Caught** for a game's recorded captures. **Registered** aggregates caught flags across active saves. **Collected** describes current holdings in the selected scope. A Living Dex star depends on currently held forms, even when the registration remains after a transfer.
+
+## Detail layouts and acceptance
+
+Use `ReadableUi.Comparison` for individual changes, with original/before and destination/after values on separate wrapped rows. Supply a short reason and a concise preservation state; explain the archive dependency once at the section level. Use `ChangeGroups` for Universal fields, with separate natural-stat, training, move, Trainer and history groups. Unknown/internal identifiers remain individually readable in Advanced details. Do not join a dozen field names into a single line. `ReadableUi.Fold` builds its content on first expansion, avoiding work for long hidden reports.
+
+The wizard retains all three steps and existing consent/transaction behavior. Preparation uses amber decision cards and blue selected-but-unapproved states; review uses structured comparisons and a blue preservation notice. Full diagnostic messages, engine notes, learning candidates and exact internal values remain in separate advanced sections. The same primitives apply to Inspector conversion history, editor and repair previews, legality details and Devices status. No Pokémon or archive policy is changed by these controls.
+
+Automated evidence includes control-tree checks for wrapping, line spacing, width caps, separate values/reasons, lazy expansion, text/icon status labels, navigation and consent. Native font measurement and visual acceptance remain **requires manual verification**. In the packaged app, use both themes and a disposable archive; inspect every wizard step at about 400×360 and normal size, expand each detail group, and verify long values wrap with the footer still accessible. Test Tab/Shift+Tab, arrows, Space, Escape and focus outlines. Check Inspector history, a discarded editor/repair preview, legality notes and Devices status; verify green/amber/red/blue labels match their meaning. Test VoiceOver/screen-reader announcements and OS high contrast/text scaling separately. Return screenshots of any clipping or unclear state, including theme, window size, step/screen and expected/actual behavior.
