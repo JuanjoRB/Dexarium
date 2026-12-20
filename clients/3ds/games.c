@@ -5,22 +5,15 @@
 #include <3ds/services/pxidev.h>
 #include <string.h>
 #include <stdlib.h>
+#include "title_layout.h"
 
 Game games[20];
-static const struct {u32 low,size;const char *name;} titles[]={
-    {0x55D00,0x65600,"X"},{0x55E00,0x65600,"Y"},
-    {0x11C400,0x76000,"Omega Ruby"},{0x11C500,0x76000,"Alpha Sapphire"},
-    {0x164800,0x6BE00,"Sun"},{0x175E00,0x6BE00,"Moon"},
-    {0x1B5000,0x6CC00,"Ultra Sun"},{0x1B5100,0x6CC00,"Ultra Moon"},
-    {0x171000,32768,"Red VC"},{0x171100,32768,"Blue VC"},{0x171200,32768,"Yellow VC"},
-    {0x172600,32768,"Gold VC"},{0x172700,32768,"Silver VC"},{0x172800,32768,"Crystal VC"}
-};
 static const char *codes[]={"ADA","APA","CPU","IPK","IPG","IRB","IRA","IRE","IRD"};
 static const char *names[]={"Diamond","Pearl","Platinum","HeartGold","SoulSilver","Black","White","Black 2","White 2"};
 static Game identify(u64 id,u8 media){
     for(unsigned i=0;i<sizeof titles/sizeof *titles;i++)
-        if(id==(0x0004000000000000ULL|titles[i].low) && (!media || titles[i].size>32768))
-            return (Game){id,titles[i].name,titles[i].size,media,false};
+        if(id==(0x0004000000000000ULL|titles[i].low) && (!media || !titles[i].installedOnly))
+            return (Game){id,titles[i].name,titles[i].size,media,false,titles[i].filename};
     return (Game){0};
 }
 static Game card(void){
@@ -36,7 +29,7 @@ static Game card(void){
             for(int i=0;i<9;i++)if(!memcmp(h+12,codes[i],3)){
                 u64 id=0;
                 for(int j=12;j<16;j++)id=(id<<8)|h[j];
-                return (Game){id,names[i],524288,2,i>=3};
+                return (Game){id,names[i],524288,2,i>=3,NULL};
             }
         }
     }
@@ -75,21 +68,15 @@ static bool flash(Game g,u8 *out){
     return ok;
 }
 bool readGame(Game g,u8 *out){
-    if(g.media && card().id!=g.id)return false;
-    if(g.media==2)return flash(g,out) && card().id==g.id;
-    u32 path[]={g.media?MEDIATYPE_GAME_CARD:MEDIATYPE_SD,(u32)g.id,g.id>>32};
-    FS_Archive archive;
-    if(R_FAILED(FSUSER_OpenArchive(&archive,ARCHIVE_USER_SAVEDATA,(FS_Path){PATH_BINARY,12,path})))return false;
-    Handle file;
-    bool ok=false;
-    if(R_SUCCEEDED(FSUSER_OpenFile(&file,archive,fsMakePath(PATH_ASCII,g.size==32768?"/sav.dat":"/main"),FS_OPEN_READ,0))){
-        u64 size; u32 got;
-        ok=R_SUCCEEDED(FSFILE_GetSize(file,&size)) && size==g.size &&
-            R_SUCCEEDED(FSFILE_Read(file,&got,0,out,g.size)) && got==g.size;
-        FSFILE_Close(file);
+    if(g.media && card().id!=g.id){gameReadFailure("Cartridge changed before reading. Nothing sent.");return false;}
+    if(g.media==2){
+        bool ok=flash(g,out) && card().id==g.id;
+        if(!ok)gameReadFailure("DS cartridge read failed or cartridge changed. Nothing sent.");
+        return ok;
     }
-    FSUSER_CloseArchive(archive);
-    return ok && (!g.media || card().id==g.id);
+    bool ok=readArchiveSave(g,out);
+    if(ok && g.media && card().id!=g.id){gameReadFailure("Cartridge changed while reading. Nothing sent.");return false;}
+    return ok;
 }
 
 // Raster order matches titles[] followed by the DS product-code table.

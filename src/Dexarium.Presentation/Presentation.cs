@@ -22,6 +22,8 @@ public sealed partial class Workspace(Library library, IProfile profile, ISprite
     public string Status { get; private set; } = "Create or open a collection to begin.";
     public string? PathName => library.PathName;
     public bool DevicesAvailable=>PathName!=null;
+    public LinkReturnCopy PrepareLinkReturn(Guid id)=>library.PrepareLinkReturn(id);
+    public LinkReturnCopy PrepareLinkSend(Guid id,string title)=>library.PrepareLinkSend(id,title);
     public Original[] Saves => library.Current?.Saves ?? [];
     public Original[] AllSaves=>library.Current?.AllSaves??[];
     public Original[] Retained=>library.Current?.Retained??[];

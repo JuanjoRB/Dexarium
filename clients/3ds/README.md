@@ -1,14 +1,46 @@
 # Dexarium Link 3DS
 
-Games, Connect, Send, About and camera presentation share the citro2d GPU interface. See [renderer audit, memory budgets and hardware checks](UI_GPU.md).
+Games, Connect, Transfer, Copies, About and camera presentation share the citro2d GPU interface. See [renderer audit, memory budgets and hardware checks](UI_GPU.md).
+
+### Return working copies
+
+Link **0.17.0** provides large Send/Receive cards and a dedicated **Copies** browser. Receive compatible existing saves from Desktop without mandatory Link history, or use the separate strict Return workflow. After receipt choose Keep for later or View saved copies; name copies and explicitly delete incoming copies only when recovery/reference checks pass. New receives deduplicate binary content while protecting an independent recovery file. The active history budget is 64 records; no automatic recovery/history deletion occurs.
+
+All live restoration stays disabled. Silver's recovery preview is read-only. Dates come from authenticated recorded transfer metadata; old records show Date unavailable. Update **both** clients for the extended receive route. See [current protocol, storage lifecycle, limitations and hardware checklist](../../docs/LINK_RETURN.md#link-save-manager--0170).
 
 ### Test on hardware
 
 1. Close the game. Copy [DexariumLink.3dsx](build/DexariumLink.3dsx) to `sdmc:/3ds/DexariumLink/DexariumLink.3dsx` and launch through Homebrew Launcher on a homebrew-enabled 3DS. Alternatively use [DexariumLink.cia](build/DexariumLink.cia) on a compatible system. Verify title ID `000400000FDE1600` is unused before installing. The ID is locally chosen.
-2. Launch the newly built `artifacts/Dexarium.app`. Open a disposable collection. In Devices choose Dexarium Link 3DS and Start receiving on the private Wi-Fi address. Allow incoming connections on that network.
+2. Launch the newly built `artifacts/Dexarium.app`. Open a disposable collection. In Devices choose Dexarium Link 3DS and Start Link session on the private Wi-Fi address. Allow incoming connections on that network.
 3. On the same LAN, select **Connect**, press A and point the outer camera at the QR in Devices. B cancels. For camera-free pairing, press X for discovery or Y for manual address entry, then enter the six digits shown in Devices. The code changes every 60 seconds. Expect Paired on both devices. Restart receiving for a new pairing or after expiry.
-4. Select **Games** to browse covers with Left/Right. X rescans on Games. Tap a section, press L for the previous tab or R for the next tab. In **Send**, press A to review and B to cancel. Confirm no offer appears. Press A twice in Send to approve the transfer. Leave the cartridge in place. Expect Verified and a single Desktop preview with matching trainer, time and party. Approve locally, using Keep both for conflicts. START exits.
+4. Select **Games** to browse covers with Left/Right. X rescans on Games. Tap a section, press L for the previous tab or R for the next tab. In **Transfer**, press A to review and B to cancel. Confirm no offer appears. Press A twice in Transfer to approve the transfer. Leave the cartridge in place. Expect Verified and a single Desktop preview with matching trainer, time and party. Approve locally, using Keep both for conflicts. START exits.
 5. Repeat with a fresh session for installed Moon and a cartridge if available. Check the game still loads normally. Report launch format, game, medium, discovery/manual result, exact error or verification message and whether the preview matched. Omit the code and personal save.
+
+### Virtual Console save extraction
+
+The installed English-title layouts use a filename independently of their byte count:
+
+| Title | Title ID | File | Complete bytes |
+|---|---|---|---|
+| Red | 0004000000171000 | sav.dat | 32768 |
+| Blue | 0004000000171100 | sav.dat | 32768 |
+| Yellow | 0004000000171200 | sav.dat | 32768 |
+| Gold | 0004000000172600 | sav.dat | 32784 |
+| Silver | 0004000000172700 | sav.dat | 32784 |
+| Crystal | 0004000000172800 | sav.dat | 32784 |
+
+Gen II carries 32 KiB of save data plus a 16-byte clock-related suffix. Every byte is read, authenticated, hashed, received, archived and exported; the suffix is retained as opaque data, never recalculated or stripped. The supplied Silver/Checkpoint evidence confirms 32784 bytes. Gen I is checked separately at 32768, consistent with [documented Red/Blue/Yellow export sizes](https://gbatemp.net/threads/help-to-import-sav-pokemon-gsc-from-vba-to-vc-3ds.417473/). PKHeX's general ability to parse a 32784-byte GB file alone is not evidence that every VC title uses that size. Unexpected sizes fail explicitly rather than being truncated; other title IDs, languages or wrappers are not newly qualified.
+
+`title_layout.h` supplies explicit archive filenames, expected sizes and installed-only flags. `save_read.c` reports archive-open, file-open, size-query, unexpected-size, read-call and short-read failures separately, closing every opened handle. Source access remains `FS_OPEN_READ`; no restoration or original-save writes are implemented. Desktop logs the known VC title, expected filename/size and actual received size; matching file length alone does not bypass save checksum/layout validation.
+
+Automated verification: `make test-saves` passes 48 read cases across all six titles, including smaller/larger files, short reads, errors, buffer bounds and handle cleanup. `make test-send` verifies the entire encrypted payload, distinctive suffix bytes, progress, authenticated receipt, interruption and failed-read behavior. `build/vector` supports `vc <title-id>` for six-title C/.NET interoperability. With `DEXARIUM_VECTOR` set, the desktop tests cover full receipt/retry, import, close/reopen, exact original export/hash, Gen II working-copy suffix retention and invalid-size rejection. The complete .NET regression run passed **578 tests, 0 failures, 0 skipped**. Both .3dsx and .cia compiled; existing quirc signedness/unused-parameter warnings remain. These are automated results, not hardware acceptance.
+
+**Hardware verification required:**
+
+1. Keep the existing Checkpoint Silver export untouched and record its size/hash. Close Silver, install this Link build, and launch the newly built desktop app with a disposable archive.
+2. Start a fresh pairing session. Select Silver and send. Expect Verified on the 3DS and a desktop preview reporting **32784 bytes**, `sav.dat`, and the matching Trainer/play time/party. The desktop log must show expected and received size 32784.
+3. Approve the import, close/reopen the archive, and export **original** to a new path. Run `wc -c /path/to/exported/sav.dat` and `shasum -a 256 /path/to/exported/sav.dat /path/to/checkpoint/sav.dat`. Expect 32784 bytes. Hashes should match only when the underlying file, including its clock suffix, has not changed between extractions. Investigate any difference rather than removing the suffix. Do not restore or replace the console save.
+4. Reopen Silver normally and confirm it still loads and its clock behaves normally. Repeat with Gold/Crystal and Red/Blue/Yellow where available, expecting the sizes above. Report title ID, client artifact used, file size/hash comparison, preview result and exact read/desktop error. Never send the save or pairing secret as evidence.
 
 ### Camera verification
 

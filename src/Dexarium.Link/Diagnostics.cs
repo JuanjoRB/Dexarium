@@ -24,6 +24,13 @@ public sealed partial class Server
         // contain paths, attacker-controlled metadata or trainer names.
         if(ex is InvalidDataException)
         {
+            if(ex.Message==Dexarium.Domain.Gen2ReadFailure.Message &&
+               ex.Data[Dexarium.Domain.Gen2ReadFailure.Key] is Dexarium.Domain.Gen2ReadCheck gen2 && Enum.IsDefined(gen2))
+                return $"Generation II rejected · code={gen2} · {Dexarium.Domain.Gen2ReadFailure.Explain(gen2)} Nothing repaired or truncated.";
+            if(ex.Data["VC title"] is string title && Dexarium.Domain.LinkTitles.VirtualConsole(title) is {} vc &&
+                ex.Data["VC received bytes"] is int received && received>=0)
+                return $"{vc.Game} Virtual Console requires the complete {vc.Size}-byte {vc.Filename}; received {received}. Nothing truncated or imported.";
+            if(ex.Message=="The Virtual Console title and save layout disagree.")return ex.Message;
             if(ex.Message=="The cartridge title and HGSS save layout disagree.")return ex.Message;
             if(ex.Message=="Generation IV save validation failed." && ex.Data["DS check"] is string dsCheck &&
                dsCheck is ("active general block selection" or "current box" or "party count" or "missing trainer name" or "play-time fields")){

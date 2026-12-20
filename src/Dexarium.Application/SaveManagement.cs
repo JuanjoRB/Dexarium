@@ -17,7 +17,7 @@ public sealed partial class Library
         if(Current==null)throw new InvalidOperationException("Create or open an archive first.");
         using var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
         ValidateSize(file.Length);
-        if(file.Length>32768 && Current.Data==null)throw new InvalidOperationException("Upgrade to a collection archive before importing GBA, DS or decrypted 3DS main saves.");
+        if(file.Length>32768 && Current.Data==null)throw new InvalidOperationException("Upgrade to a collection archive before importing wrapped Game Boy, GBA, DS or decrypted 3DS saves.");
         var bytes=new byte[file.Length];
         file.ReadExactly(bytes);
         return ImportBytes(Path.GetFileName(path),bytes,game,null);
@@ -25,7 +25,7 @@ public sealed partial class Library
 
     static void ValidateSize(long length)
     {
-        if(length is not (32768 or 0x6BE00 or 0x6CC00 or 0x65600 or 0x76000 or 524288 or 524410) && length is <65536 or >139264)
+        if(length is not (32768 or 32784 or 0x6BE00 or 0x6CC00 or 0x65600 or 0x76000 or 524288 or 524410) && length is <65536 or >139264)
             throw new InvalidDataException("Select a Game Boy, GBA, DS or decrypted 3DS main save.");
     }
 
@@ -34,6 +34,7 @@ public sealed partial class Library
         CancelImport();
         if(Current?.Data==null)throw new InvalidOperationException("Open a collection archive first.");
         ValidateSize(data.Length);
+        LinkTitles.ValidateVirtualConsoleSize(receipt,data.Length);
         var bytes=data.ToArray();
         if(filename!=Path.GetFileName(filename) || filename.Contains('\\') || Digest.Hash(bytes)!=receipt.SaveHash)
             throw new InvalidDataException("Received save changed after review.");

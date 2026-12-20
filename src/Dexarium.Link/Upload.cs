@@ -118,6 +118,7 @@ internal static class Upload
     internal static Offer Validate(string name,byte[] payload,LinkReceipt receipt,ISaveAdapter adapter)
     {
         var (filename,save,others)=receipt.IsZip?Unpack(payload):(name,payload,0);
+        LinkTitles.ValidateVirtualConsoleSize(receipt,save.Length);
         if(save.Length is <32768 or >524410 || filename.EndsWith(".dsv",StringComparison.OrdinalIgnoreCase) && save.Length!=524410)
             throw new InvalidDataException();
         var report=adapter.Read(save.ToArray());

@@ -21,8 +21,8 @@ build/deps:
 	echo "828ed5cde86688ff0c9de511cabd1598544006336759a75aa917cb2c58f1128f  build/tls.tar.gz" | shasum -a 256 -c -
 	tar xzf build/tls.tar.gz -C build
 	touch $@
-$(OUT).elf: ui_state.h gpu_covers.s build/gpu-covers.h build/gpu-covers.bin lifecycle.c lifecycle.h icon_pixels.h theme.h render_format.h ui_gpu.c ui_gpu.h texture_layout.h covers.s build/covers.rgb565 manual.c manual.h scanner.c $(wildcard quirc/*) main.c displayfont.h games.c games.h network.c network.h wire.h crypto_config.h $(CRYPTO) Makefile $(COVER_CHANGED)
-	$(CC3DS) $(ARM) $(FLAGS) -Wall -Wextra -specs=3dsx.specs -Wl,--gc-sections gpu_covers.s covers.s lifecycle.c ui_gpu.c main.c games.c network.c manual.c scanner.c $(wildcard quirc/*.c) $(CRYPTO) -L$(DEVKITPRO)/libctru/lib -lcitro2d -lcitro3d -lctru -lm -o $@
+$(OUT).elf: ui_state.h gpu_covers.s build/gpu-covers.h build/gpu-covers.bin lifecycle.c lifecycle.h icon_pixels.h theme.h render_format.h ui_gpu.c ui_gpu.h texture_layout.h covers.s build/covers.rgb565 manual.c manual.h scanner.c $(wildcard quirc/*) main.c displayfont.h games.c games.h save_read.c copy_catalog.c copy_catalog.h copy_ui.h restore.c restore.h restore_ui.h silver_restore.c title_layout.h network.c network.h return_copy.c return_copy.h wire.h crypto_config.h $(CRYPTO) Makefile $(COVER_CHANGED)
+	$(CC3DS) $(ARM) $(FLAGS) -Wall -Wextra -specs=3dsx.specs -Wl,--gc-sections gpu_covers.s covers.s lifecycle.c ui_gpu.c main.c games.c save_read.c copy_catalog.c restore.c silver_restore.c network.c return_copy.c manual.c scanner.c $(wildcard quirc/*.c) $(CRYPTO) -L$(DEVKITPRO)/libctru/lib -lcitro2d -lcitro3d -lctru -lm -o $@
 build/art: art.py
 	mkdir -p build
 	python3 art.py
@@ -33,8 +33,8 @@ $(OUT).3dsx: $(OUT).elf build/art $(COVER_CHANGED)
 	3dsxtool $< $@ --smdh=$(OUT).smdh
 $(OUT).cia: $(OUT).elf build/art app.rsf $(COVER_CHANGED)
 	$(MAKEROM) -f cia -target t -o $@ -elf $< -rsf app.rsf -icon $(OUT).smdh -banner build/banner.bin -ver 259 -DAPP_TITLE=DexLink -DAPP_PRODUCT_CODE=CTR-P-DXLM -DAPP_UNIQUE_ID=0xFDE16
-build/vector: vector.c manual.c manual.h wire.h crypto_config.h $(CRYPTO)
-	cc $(FLAGS) vector.c manual.c $(CRYPTO) -o $@
+build/vector: vector.c return_copy.c return_copy.h copy_catalog.c copy_catalog.h title_layout.h manual.c manual.h wire.h crypto_config.h $(CRYPTO)
+	cc $(FLAGS) vector.c return_copy.c copy_catalog.c manual.c $(CRYPTO) -o $@
 
 
 .PHONY: test-camera
@@ -91,9 +91,42 @@ test-ui: build/gpu-covers.h build/gpu-covers.bin
 .PHONY: test-send
 test-send: $(CRYPTO)
 	mkdir -p build
-	cc $(FLAGS) -Itests/send tests/send/test.c $(CRYPTO) -o build/send-test
+	cc $(FLAGS) -Itests/send tests/send/test.c return_copy.c copy_catalog.c $(CRYPTO) -o build/send-test
 	./build/send-test
 
 .PHONY: test-covers
 test-covers:
 	python3 tests/covers/test.py
+
+.PHONY: test-saves
+test-saves:
+	mkdir -p build
+	cc -std=c11 -Wall -Wextra -Itests/saves tests/saves/test.c save_read.c -o build/save-read-test
+	./build/save-read-test
+
+.PHONY: test-return
+test-return: $(CRYPTO)
+	mkdir -p build
+	cc -std=c11 -Wall -Wextra $(FLAGS) tests/return/test.c $(CRYPTO) -o build/return-test
+	./build/return-test
+
+.PHONY: test-return-network
+test-return-network: $(CRYPTO)
+	mkdir -p build
+	cc $(FLAGS) -Itests/send tests/return/network.c return_copy.c copy_catalog.c $(CRYPTO) -o build/return-network-test
+	./build/return-network-test
+
+
+.PHONY: test-restore
+test-restore: $(CRYPTO)
+	mkdir -p build
+	cc -std=c11 -Wall -Wextra $(FLAGS) -Itests/restore -DDEXARIUM_RESTORE_HOST_TEST tests/restore/test.c restore.c silver_restore.c return_copy.c copy_catalog.c $(CRYPTO) -o build/restore-test
+	./build/restore-test
+	cc -std=c11 -Wall -Wextra $(FLAGS) -Itests/restore tests/restore/test.c restore.c silver_restore.c return_copy.c copy_catalog.c $(CRYPTO) -o build/restore-locked-test
+	./build/restore-locked-test
+
+.PHONY: test-copies
+test-copies: $(CRYPTO)
+	mkdir -p build
+	cc -std=c11 -Wall -Wextra $(FLAGS) tests/copies/test.c return_copy.c $(CRYPTO) -o build/copy-catalog-test
+	./build/copy-catalog-test

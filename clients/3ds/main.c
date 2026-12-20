@@ -4,6 +4,8 @@
 #include "ui_gpu.h"
 #include "render_format.h"
 #include "theme.h"
+#include "restore_ui.h"
+#include "copy_ui.h"
 #include <malloc.h>
 #include <stdio.h>
 #include <string.h>
@@ -11,8 +13,35 @@
 
 static PrintConsole top,bottom;
 static int count,indexGame;
-static bool confirm,about,showingResult,transferVerified;
-enum Section { Library, Connection, Transfer };
+static int receiveChoice=1;
+static bool transferAdvanced;
+static bool copiesVisible,restoreVisible,receivedVisible;
+static const char *transferDetails="";
+static bool confirm,about,showingResult,transferVerified,receivingReturn;
+static bool browsingCopies,copyActions,copyAdvanced,copyDeleting;
+static int copyCount,copyIndex,copyAction;
+static SavedCopy *savedCopies;
+static const char *copyNotice="";
+static Game restoreGame;
+static void refreshCopies(void){
+    if(!savedCopies)savedCopies=calloc(COPY_LIMIT,sizeof *savedCopies);
+    copyCount=savedCopies?copyList(RESTORE_ROOT,savedCopies):-1;
+    if(copyCount<0){copyCount=0;copyNotice="Some files need review. Nothing was deleted.";}
+    if(copyIndex>=copyCount)copyIndex=copyCount?copyCount-1:0;
+}
+static bool reviewingRestore,restoreDetails,restoreConfirm,restoreRecovery;
+static int restoreCount,restoreIndex;
+static char restoreIds[RESTORE_LIMIT][33];
+static RestorePlan *restorePlan;
+static RestoreResult restoreResult;
+static void reviewRestore(Game game){
+    restoreConfirm=false;
+    if(!restorePlan)restorePlan=calloc(1,sizeof *restorePlan);
+    if(!restorePlan){restoreResult=(RestoreResult){RestoreAttention,"Not enough memory to verify recovery safely.","allocation",0,false};return;}
+    restoreResult=restoreCount>0?restoreInspect(restorePlan,game,RESTORE_ROOT,restoreIds[restoreIndex],restoreRecovery):
+        (RestoreResult){RestoreAttention,restoreCount<0?"Could not list staged copies. Keep all files and review SD storage.":"No staged copies found. Receive a Silver working copy first.","transaction selection",0,false};
+}
+enum Section { Library, Connection, Transfer, Copies };
 static enum Section section=Library;
 u32 __stacksize__=128*1024;
 
@@ -50,7 +79,7 @@ static void transferFallback(const char *stage,size_t completed,size_t total,int
     top.frameBuffer=(u16*)gfxGetFramebuffer(GFX_TOP,GFX_LEFT,NULL,NULL);
     bottom.frameBuffer=(u16*)gfxGetFramebuffer(GFX_BOTTOM,GFX_LEFT,NULL,NULL);
     rect(&top,0,0,400,240,Paper);rect(&bottom,0,0,320,240,Paper);
-    title(&top,24,80,result>0?"Save received":result<0?"Transfer failed":"Sending save",1,Ink);
+    title(&top,24,80,result>0?(receivingReturn?"Copies staged on SD":"Save received"):result<0?"Transfer failed":receivingReturn?"Receiving SD copy":"Sending save",1,Ink);
     u16 fill=result>0?0x0347:result<0?0xb143:Mint;
     rect(&bottom,12,56,296,86,fill);
     char line[38]={0};strncpy(line,stage,37);
@@ -60,7 +89,7 @@ static void transferFallback(const char *stage,size_t completed,size_t total,int
         rect(&bottom,12,146,296,16,Mint);
         if(total)rect(&bottom,12,146,(int)(296*(completed/(double)total)),16,Teal);
         label(&bottom,18,180,"Please wait...",1,Ink);
-    }else label(&bottom,18,175,"A  Continue",1,Ink);
+    }else label(&bottom,18,175,browsingCopies || reviewingRestore?"B  Back":"A  Continue",1,Ink);
     gfxFlushBuffers();gfxSwapBuffers();gspWaitForVBlank();
 }
 static void action(int x,int y,int width,char key,const char *name,bool primary){
@@ -72,12 +101,27 @@ static void action(int x,int y,int width,char key,const char *name,bool primary)
     title(&bottom,x+34,y+4,name,1,primary?White:Ink);
 }
 static void draw(const char *status){
+    if(browsingCopies && !reviewingRestore){
+        copiesVisible=browserCopies(savedCopies,copyCount,copyIndex,copyAction,copyActions,copyAdvanced,copyDeleting,copyNotice);
+        if(copiesVisible)return;
+        transferFallback("Saved copies could not render. Your game is unchanged.",0,0,-1);return;
+    }
+    if(reviewingRestore){
+        restoreVisible=browserRestore(restoreGame,restoreResult,restoreCount>0?restoreIds[restoreIndex]:"none",restoreIndex,restoreCount>0?restoreCount:0,
+            restoreRecovery,restoreConfirm,restoreDetails);
+        if(restoreVisible)return;
+        transferFallback("Restore review could not render. Live writes remain disabled.",0,0,-1);return;
+    }
+    if(showingResult && receivingReturn && transferVerified){
+        receivedVisible=browserReceived(games[indexGame],receiveChoice,status);
+        if(receivedVisible)return;
+    }
     if(showingResult){
         int result=transferVerified?1:-1;
-        if(!browserTransfer(count,status,0,0,result))transferFallback(status,0,0,result);
+        if(!browserTransfer(count,transferAdvanced?transferDetails:status,0,0,result,receivingReturn))transferFallback(status,0,0,result);
         return;
     }
-    if(browserDraw(count,indexGame,paired,section,confirm,about,address,status))return;
+    if(browserDraw(count,indexGame,paired,section,confirm,about,address,status,receivingReturn))return;
     top.frameBuffer=(u16*)gfxGetFramebuffer(GFX_TOP,GFX_LEFT,NULL,NULL);
     bottom.frameBuffer=(u16*)gfxGetFramebuffer(GFX_BOTTOM,GFX_LEFT,NULL,NULL);
     rect(&top,0,0,400,240,Paper);
@@ -109,14 +153,14 @@ static void draw(const char *status){
         label(&bottom,12,110,"B. Giordano, FlagBrew and TuxSH",1,Ink);
         action(12,151,296,'B',"Back",true);
     }else{
-        const char *tabs[]={"Games","Connect","Send"};
-        for(int i=0;i<3;i++){
-            int x=i*106;
-            rect(&bottom,x,0,106,34,section==(enum Section)i?Teal:Ink);
-            title(&bottom,x+15,4,tabs[i],1,White);
+        const char *tabs[]={"Games","Connect","Transfer","Copies"};
+        for(int i=0;i<4;i++){
+            int x=i*80;
+            rect(&bottom,x,0,80,34,section==(enum Section)i?Teal:Ink);
+            title(&bottom,x+6,4,tabs[i],1,White);
         }
         const char *heading=section==Library?(count>0?games[indexGame].name:"No games found"):
-            section==Connection?(paired?"Desktop paired":"Pair with Desktop"):confirm?"Confirm transfer":"Send a save";
+            section==Connection?(paired?"Desktop paired":"Pair with Desktop"):receivingReturn?(confirm?"Confirm SD staging":"Receive SD copy"):confirm?"Confirm transfer":"Send a save";
         title(&bottom,12,42,heading,1,Ink);
         if(section==Library){
             label(&bottom,12,79,"Choose the game to send.",1,Teal);
@@ -131,8 +175,8 @@ static void draw(const char *status){
                 action(164,146,144,'Y',"Enter IP",false);
             }
         }else{
-            label(&bottom,12,79,count>0?games[indexGame].name:"Select a game first",1,Teal);
-            action(12,99,296,'A',!paired?"Connect first":confirm?"Send encrypted copy":"Review transfer",true);
+            label(&bottom,12,79,receivingReturn?"SD only. Live game stays unchanged.":count>0?games[indexGame].name:"Select a game first",1,Teal);
+            action(12,99,296,'A',!paired?"Connect first":confirm?(receivingReturn?"Stage with recovery copy":"Send encrypted copy"):"Review transfer",true);
             action(12,146,296,'B',confirm?"Cancel":"Browse games",false);
         }
         rect(&bottom,8,185,304,32,Coral);
@@ -141,7 +185,7 @@ static void draw(const char *status){
         label(&bottom,12,192,line,1,Ink);
         if(strlen(status)>37)label(&bottom,12,204,status+37,1,Ink);
         rect(&bottom,0,219,320,21,Ink);
-        label(&bottom,8,225,"L/R Tabs  X Scan  SELECT Info  START",1,White);
+        label(&bottom,8,225,section==Transfer?"L/R Tabs  X Send/Receive  START Exit":"L/R Tabs  X Scan  SELECT Info  START",1,White);
     }
     gfxFlushBuffers();
     gfxSwapBuffers();
@@ -168,9 +212,13 @@ void drawCamera(const u16 *pixels,const char *stage,unsigned pulse){
 }
 void sendProgress(const char *stage,size_t completed,size_t total){
     if(aptShouldClose())return;
-    if(browserTransfer(count,stage,completed,total,0))return;
+    if(browserTransfer(count,stage,completed,total,0,receivingReturn))return;
     // Allocation-failure fallback keeps the existing input lock while sending.
     transferFallback(stage,completed,total,0);
+}
+void restoreProgress(RestoreResult result){
+    restoreResult=result;
+    if(!aptShouldClose() && reviewingRestore)draw("");
 }
 int main(void){
     gfxInit(LINK_LCD_FORMAT,LINK_LCD_FORMAT,false);
@@ -189,14 +237,95 @@ int main(void){
     time_t displayedMinute=time(NULL)/60;
     while(aptMainLoop()){
         if(linkRestored()){
-            confirm=false;
+            confirm=false;restoreConfirm=false;copyDeleting=false;copyActions=false;
+            if(browsingCopies && !reviewingRestore)refreshCopies();
+            if(reviewingRestore)reviewRestore(restoreGame);
             if(!paired && !showingResult)status="Returned to Dexarium. Pair to connect.";
             draw(status);
         }
         gspWaitForVBlank();
         hidScanInput();
         u32 keys=hidKeysDown();
+        if(reviewingRestore){
+            if(keys&(KEY_B|KEY_START)){reviewingRestore=false;restoreConfirm=false;free(restorePlan);restorePlan=NULL;draw(status);continue;}
+            if(!restoreVisible)continue;
+            if(keys&KEY_X)restoreDetails=!restoreDetails;
+            else if(keys&KEY_Y){restoreRecovery=!restoreRecovery;reviewRestore(restoreGame);}
+            else if(restoreCount>0 && (keys&(KEY_UP|KEY_DOWN))){restoreIndex=(restoreIndex+((keys&KEY_UP)?restoreCount-1:1))%restoreCount;reviewRestore(restoreGame);}
+            else if(keys&KEY_A){
+                if(restoreResult.state!=RestoreReady){reviewRestore(restoreGame);draw(status);continue;}
+                if(!restoreConfirm)restoreConfirm=true;
+                else if(restorePlan && restoreCount>0){restoreResult=restoreRun(restorePlan,true,!silverLiveEnabled());restoreConfirm=false;hidScanInput();}
+            }
+            if(keys)draw(status);
+            continue;
+        }
+        if(browsingCopies){
+            if(keys&KEY_START)break;
+            if(keys&(KEY_L|KEY_R)){browsingCopies=false;free(savedCopies);savedCopies=NULL;section=(enum Section)adjacentTab(Copies,(keys&KEY_R)?1:-1);draw(status);continue;}
+            if(!copiesVisible){if(keys&KEY_B){browsingCopies=false;section=Library;free(savedCopies);savedCopies=NULL;draw(status);}continue;}
+            if(copyDeleting){
+                if(keys&KEY_B)copyDeleting=false;
+                else if((keys&KEY_A) && copyCount>0){
+                    copyNotice=copyDelete(RESTORE_ROOT,&savedCopies[copyIndex],true)?"Received copy removed. Recovery and shared files retained.":"Could not safely remove this copy. Files were retained for review.";
+                    copyDeleting=false;refreshCopies();
+                }
+                if(keys)draw(status);
+                continue;
+            }
+            if(keys&KEY_B){
+                if(copyDeleting)copyDeleting=false;
+                else if(copyAdvanced)copyAdvanced=false;
+                else if(copyActions)copyActions=false;
+                else{browsingCopies=false;free(savedCopies);savedCopies=NULL;section=Library;}
+            }else if(keys&KEY_X)copyAdvanced=!copyAdvanced;
+            else if(keys&(KEY_UP|KEY_DOWN)){
+                if(copyActions && copyCount>0){do{copyAction=(copyAction+((keys&KEY_UP)?4:1))%5;}while(!copyActionAllowed(&savedCopies[copyIndex],copyAction));}
+                else if(copyCount>0){copyIndex=(copyIndex+((keys&KEY_UP)?copyCount-1:1))%copyCount;copyNotice="";}
+            }else if(copyCount>0 && (keys&KEY_Y) && copyAdvanced){
+                SavedCopy *c=&savedCopies[copyIndex];
+                restoreGame=(Game){.id=c->title,.name=c->game,.size=c->size,.filename=c->size==32768 || c->size==32784?"/sav.dat":"/main"};
+                reviewingRestore=true;restoreRecovery=true;restoreDetails=false;restoreIndex=0;restoreCount=1;memcpy(restoreIds[0],c->id,33);reviewRestore(restoreGame);
+            }else if(copyCount>0 && (keys&KEY_A)){
+                SavedCopy *c=&savedCopies[copyIndex];
+                if(!copyActions)copyActions=true;
+                else if(!copyActionAllowed(c,copyAction))copyNotice="This action is unavailable. Your copies remain safe; view details for the reason.";
+                else if(copyAction==0 || copyAction==3)copyAdvanced=true;
+                else if(copyAction==1)copyNotice="Not tested for live restoration. Keep the copy safely.";
+                else if(copyAction==2){
+                    char name[33]={0};SwkbdState keyboard;swkbdInit(&keyboard,SWKBD_TYPE_NORMAL,2,32);
+                    swkbdSetHintText(&keyboard,"Name this protected copy");
+                    if(swkbdInputText(&keyboard,name,sizeof name)==SWKBD_BUTTON_CONFIRM){
+                        hidScanInput();
+                        copyNotice=copyKeep(RESTORE_ROOT,c,name,true)?"Named copy kept. Your game stays unchanged.":"Could not keep this name. Existing copies remain safe.";refreshCopies();
+                    }
+                }else copyNotice="Cleanup will be available after safety checks.";
+            }
+            if(keys)draw(status);
+            continue;
+        }
+        if(showingResult && receivingReturn && transferVerified){
+            if(!receivedVisible){if(keys&(KEY_A|KEY_B)){showingResult=false;draw(status);}continue;}
+            if(keys&(KEY_UP|KEY_DOWN))receiveChoice=receiveChoice==1?2:1;
+            else if(keys&KEY_B){showingResult=false;}
+            else if(keys&KEY_A){
+                if(receiveChoice==0)status="Live restoration is not verified. Keep this copy safely for later.";
+                else{
+                    refreshCopies();
+                    bool found=false;for(int i=0;i<copyCount;i++)if(!strcmp(savedCopies[i].id,receivedCopyId())){copyIndex=i;found=true;}
+                    if(receiveChoice==1 && found){
+                        SavedCopy *c=&savedCopies[copyIndex];
+                        status=copyKeep(RESTORE_ROOT,c,*c->name?c->name:c->game,true)?"Copy kept for later. Your game stays unchanged.":"Copy is on SD. Open Copies to review its status.";
+                        free(savedCopies);savedCopies=NULL;
+                    }else{browsingCopies=true;copyActions=copyAdvanced=copyDeleting=false;copyNotice="";section=Copies;}
+                    showingResult=false;
+                }
+            }
+            if(keys)draw(status);
+            continue;
+        }
         if(showingResult){
+            if(keys&KEY_X){transferAdvanced=!transferAdvanced;draw(status);continue;}
             if(keys&(KEY_A|KEY_B|KEY_TOUCH)){
                 showingResult=false;
                 draw(status);
@@ -212,7 +341,10 @@ int main(void){
         if(keys&KEY_TOUCH){
             touchPosition t;hidTouchRead(&t);
             if(about){if(t.py>=151 && t.py<186)keys|=KEY_B;}
-            else if(t.py<34){section=(enum Section)(t.px<106?0:t.px<212?1:2);confirm=false;draw(status);continue;}
+            else if(t.py<34){section=(enum Section)(t.px/80);confirm=false;if(section==Copies){browsingCopies=true;copyActions=copyAdvanced=copyDeleting=false;copyNotice="";refreshCopies();}draw(status);continue;}
+            else if(section==Transfer && !confirm && t.py>=73 && t.py<126 && t.px>=12 && t.px<308){
+                receivingReturn=t.px>=160;confirm=false;draw(status);continue;
+            }
             else if(t.px>=12 && t.px<308){
                 bool left=t.px<156,right=t.px>=164;
                 if(t.py>=99 && t.py<134){
@@ -227,8 +359,8 @@ int main(void){
         }
         if(about){if(keys&(KEY_SELECT|KEY_B)){about=false;draw(status);}continue;}
         if(keys&KEY_SELECT)about=true;
-        else if(keys&KEY_L){section=(enum Section)adjacentTab(section,-1);confirm=false;}
-        else if(keys&KEY_R){section=(enum Section)adjacentTab(section,1);confirm=false;}
+        else if(keys&KEY_L){section=(enum Section)adjacentTab(section,-1);confirm=false;if(section==Copies){browsingCopies=true;refreshCopies();}}
+        else if(keys&KEY_R){section=(enum Section)adjacentTab(section,1);confirm=false;if(section==Copies){browsingCopies=true;refreshCopies();}}
         else if(section==Library && (keys&KEY_X)){count=am?scan():-1;indexGame=0;confirm=false;}
         else if(section==Library){
             if(count>0 && (keys&(KEY_LEFT|KEY_RIGHT)))indexGame=(indexGame+((keys&KEY_LEFT)?count-1:1))%count;
@@ -242,20 +374,29 @@ int main(void){
                 status=pairDesktop(mode);
                 if(paired)section=Transfer;
             }else continue;
-        }else if(keys&KEY_B){section=Library;confirm=false;}
+        }else if(keys&(KEY_LEFT|KEY_RIGHT)){
+            receivingReturn=transferChoice(receivingReturn,(keys&KEY_RIGHT)?1:-1);confirm=false;
+        }else if(keys&KEY_Y){
+            browsingCopies=true;copyActions=copyAdvanced=copyDeleting=false;copyNotice="";copyIndex=copyAction=0;refreshCopies();
+        }else if(keys&KEY_X){receivingReturn=!receivingReturn;confirm=false;status=receivingReturn?"SD staging only. Live saves are not written.":"Send an encrypted copy to Desktop.";}
+        else if(keys&KEY_B){section=Library;confirm=false;}
         else if(keys&KEY_A){
             if(!paired)section=Connection;
             else if(count<=0)section=Library;
             else if(!confirm){confirm=true;status="Check the game, then confirm.";}
             else{
                 confirm=false;
-                status=sendGame(games[indexGame],&transferVerified);
-                showingResult=!aptShouldClose();
+                status=receivingReturn?receiveReturn(games[indexGame],&transferVerified):sendGame(games[indexGame],&transferVerified);
+                transferAdvanced=false;transferDetails=status;
+                if(!transferVerified)status="Could not finish. Your game is unchanged. Keep any saved copies and check the connection or selected game. X opens details.";
+                receiveChoice=1;showingResult=!aptShouldClose();
                 hidScanInput(); // Discard button presses made during the modal wait.
             }
         }else continue;
         if(!aptShouldClose())draw(status);
     }
+    free(savedCopies);
+    free(restorePlan);
     linkLifecycleExit();
     cameraStop();
     forget();

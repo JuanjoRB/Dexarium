@@ -2,6 +2,9 @@
 #include "lifecycle.h"
 #include "wire.h"
 #include "manual.h"
+#include "return_copy.h"
+#include "copy_catalog.h"
+#include <sys/stat.h>
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -14,6 +17,8 @@ char address[24];
 bool paired;
 static struct sockaddr_in desktop;
 static u8 key[16],binding[12];
+static char receivedId[33];
+const char *receivedCopyId(void){return receivedId;}
 
 void forget(void){
     mbedtls_platform_zeroize(key,sizeof key);
@@ -106,22 +111,32 @@ static int post(const char *path,const u8 *data,size_t size,u8 *reply,size_t exp
     if(connect(fd,(struct sockaddr*)&desktop,sizeof desktop)<0 && errno!=EINPROGRESS && errno!=EWOULDBLOCK)goto done;
     if(!transmit(fd,(u8*)buf,n,start,epoch,false) || !transmit(fd,data,size,start,epoch,strcmp(path,"save")==0))goto done;
     if(!strcmp(path,"save"))sendProgress("Waiting for Desktop verification",size,size);
-    size_t used=0;
-    while(used<sizeof buf-1 && osGetTime()-start<45000 && networkContinue(epoch)){
+    size_t used=0,received=0;bool headers=false;
+    while(osGetTime()-start<45000 && networkContinue(epoch)){
         if(!waitFor(fd,POLLIN,500))continue;
-        int got=recv(fd,buf+used,sizeof buf-1-used,0);
+        int got=recv(fd,headers?(void*)(reply+received):(void*)(buf+used),
+            headers?expected-received:sizeof buf-1-used,0);
         if(got<0 && (errno==EWOULDBLOCK || errno==EAGAIN || errno==EINTR))continue;
         if(got<=0)break;
-        used+=got;
-        buf[used]=0;
-        char *body=strstr(buf,"\r\n\r\n");
-        if(!body || strncmp(buf,"HTTP/1.1 ",9))continue;
-        int status=atoi(buf+9);
-        if(status!=200){result=status;break;}
-        if(used==(size_t)(body+4-buf)+expected){
-            memcpy(reply,body+4,expected);
-            result=200;break;
+        if(headers)received+=(size_t)got;
+        else{
+            used+=(size_t)got;buf[used]=0;
+            char *body=strstr(buf,"\r\n\r\n");
+            if(!body){if(used==sizeof buf-1)break;continue;}
+            if(strncmp(buf,"HTTP/1.1 ",9))break;
+            int status=atoi(buf+9);
+            if(status!=200){result=status;break;}
+            // Kestrel supplies a bounded Content-Length for every binary reply.
+            char *length=strstr(buf,"Content-Length:");
+            if(!length || length>body)break;
+            char *end;unsigned long declared=strtoul(length+15,&end,10);
+            if(end==length+15 || strncmp(end,"\r\n",2) || declared!=expected)break;
+            received=used-(size_t)(body+4-buf);
+            if(received>expected)break;
+            memcpy(reply,body+4,received);headers=true;
         }
+        if(received==expected){result=200;break;}
+        if(!strcmp(path,"return") || !strcmp(path,"receive"))sendProgress("Receiving working copy",received,expected);
     }
 done:
     if(epoch!=linkInterruption() || aptShouldClose())result=-2;
@@ -207,7 +222,7 @@ const char *sendGame(Game g,bool *verified){
     u8 *frame=malloc(size);
     if(!frame)return "Not enough memory.";
     u8 digest[32],reply[48];
-    const char *result="Read failed. Save in game and retry.";
+    const char *result;
     snprintf((char*)frame+12,17,"%016llX",(unsigned long long)g.id);
     frame[28]=g.media;
     if(readGame(g,frame+29)){
@@ -224,8 +239,62 @@ const char *sendGame(Game g,bool *verified){
             else{*verified=true;result="Verified! Review on Desktop.";}
             forget();
         }
-    }
+    }else result=gameReadError();
     mbedtls_platform_zeroize(frame,size);
     free(frame);
     return result;
+}
+
+
+const char *receiveReturn(Game g,bool *verified){
+    *verified=false;receivedId[0]=0;
+    if(!paired)return "Pair first.";
+    u8 format=returnFormat(g.id,g.media,g.size);
+    if(!format)return "SD staging supports known installed titles only. Game cards are blocked.";
+    size_t length=g.size+RECEIVE_OVERHEAD;
+    u8 *frame=malloc(length),*original=malloc(g.size);
+    if(!frame || !original){free(frame);free(original);return "Not enough memory for two safe copies.";}
+    static char error[192];const char *result=error;
+    snprintf(error,sizeof error,"Return failed. Live game unchanged.");
+    u8 request[82],baseline[32];
+    sendProgress("Checking current game save",0,0);
+    if(!readGame(g,original)){result=gameReadError();goto doneReturn;}
+    if(mbedtls_sha256(original,g.size,baseline,0) || R_FAILED(PS_GenerateRandomBytes(request,12)))goto doneReturn;
+    snprintf((char*)request+12,17,"%016llX",(unsigned long long)g.id);
+    request[28]=0;request[29]=format;
+    for(unsigned i=0;i<4;i++)request[30+i]=(u8)(g.size>>(i*8));
+    memcpy(request+34,baseline,32);
+    if(message(5,key,binding,request,request+12,54,request+66))goto doneReturn;
+    sendProgress("Requesting working copy",0,0);
+    int status=post("receive",request,sizeof request,frame,length);
+    if(!status)status=post("receive",request,sizeof request,frame,length);
+    if(status!=200){result=status==409?"The selected game or its current progress does not match. Check Desktop. Your game is unchanged.":status==404?"Update Dexarium Desktop to receive saves. Your game is unchanged.":failure(status);goto doneReturn;}
+    if(message(6,key,binding,frame,frame+12,g.size+RECEIVE_HEADER,frame+12+g.size+RECEIVE_HEADER) ||
+       !returnValidate(frame+12,RETURN_HEADER,g.id,g.media,g.size,baseline,frame+12+RECEIVE_HEADER)){
+        result="Return authentication, title, size or fingerprint failed. No files staged.";goto doneReturn;
+    }
+    // Re-read immediately before staging; never back up a stale in-memory save.
+    sendProgress("Checking for game changes",0,0);
+    u8 reread[32];
+    if(!readGame(g,original) || mbedtls_sha256(original,g.size,reread,0) || memcmp(reread,baseline,32)){
+        result="Game changed during transfer. Import its current save again.";goto doneReturn;
+    }
+    sendProgress("Verifying SD recovery and copy",0,0);
+    mkdir("sdmc:/3ds",0700);
+    bool duplicate=false;
+    if(!copyStage("sdmc:/3ds/DexariumLink",frame+12,original,frame+12+RECEIVE_HEADER,g.size,error,&duplicate))goto doneReturn;
+    u8 receipt[108],ack[16];
+    if(R_FAILED(PS_GenerateRandomBytes(receipt,12)))goto doneReturn;
+    memcpy(receipt+12,frame+16,16);memcpy(receipt+28,frame+86,32);memcpy(receipt+60,baseline,32);
+    if(message(7,key,binding,receipt,receipt+12,80,receipt+92))goto doneReturn;
+    status=post("staged",receipt,sizeof receipt,ack,sizeof ack);
+    if(!status)status=post("staged",receipt,sizeof receipt,ack,sizeof ack);
+    if(status!=200 || message(8,key,binding,receipt,ack,0,ack)){
+        result="Copies verified on SD, but Desktop acknowledgement failed. Keep files; live save unchanged.";goto doneReturn;
+    }
+    for(unsigned i=0;i<16;i++)snprintf(receivedId+i*2,3,"%02x",frame[16+i]);
+    *verified=true;result=duplicate?"Already saved here. Verified files reused; your game stays unchanged.":"Save received safely. A recovery copy is protected. Your game stays unchanged.";
+doneReturn:
+    mbedtls_platform_zeroize(original,g.size);mbedtls_platform_zeroize(frame,length);
+    free(original);free(frame);forget();return result;
 }

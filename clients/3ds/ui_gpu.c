@@ -146,7 +146,7 @@ void browserExit(void){
     memset(cachedCovers,0,sizeof cachedCovers);
 }
 bool browserDraw(int count,int selection,bool connected,int tab,bool confirm,bool about,
-    const char *address,const char *status){
+    const char *address,const char *status,bool receiving){
     if(!available)return false;
     // Uploads complete before any draw commands sample the textures.
     if(count>0){
@@ -182,10 +182,10 @@ bool browserDraw(int count,int selection,bool connected,int tab,bool confirm,boo
     }
     C2D_TargetClear(bottomTarget,theme.paper);
     C2D_SceneBegin(bottomTarget);
-    const char *tabs[]={"Games","Connect","Send"};
-    for(unsigned i=0;i<3;i++){
-        box(i*106,0,106,34,tab==(int)i?theme.teal:theme.ink);
-        heading(i*106+15,4,85,tabs[i],1,theme.white);
+    const char *tabs[]={"Games","Connect","Transfer","Copies"};
+    for(unsigned i=0;i<4;i++){
+        box(i*80,0,80,34,tab==(int)i?theme.teal:theme.ink);
+        heading(i*80+6,4,68,tabs[i],.85f,theme.white);
     }
     if(about){
         heading(12,42,296,"About Dexarium Link",1,theme.ink);
@@ -196,7 +196,7 @@ bool browserDraw(int count,int selection,bool connected,int tab,bool confirm,boo
     }else{
         const char *name=tab==0?(count>0?games[selection].name:"No games found"):
             tab==1?(connected?"Desktop paired":"Pair with Desktop"):
-            confirm?"Confirm transfer":"Send a save";
+            confirm?(receiving?"Receive save":"Send save"):"What would you like to do?";
         heading(12,42,296,name,1,theme.ink);
         if(tab==0){
             text(12,79,296,"Choose the game to send.",.5f,theme.teal);
@@ -210,15 +210,32 @@ bool browserDraw(int count,int selection,bool connected,int tab,bool confirm,boo
                 hint(12,146,144,"X","Find desktop",false);
                 hint(164,146,144,"Y","Enter IP",false);
             }
+        }else if(!confirm){
+            for(int action=0;action<2;action++){
+                bool selected=receiving==(action==1);float x=action?164:12;
+                u32 selectedBlue=C2D_Color32(18,100,165,255),edge=selected?C2D_Color32(105,195,255,255):theme.muted;
+                box(x,73,144,53,edge);box(x+3,76,138,47,selected?selectedBlue:theme.mint);
+                text(x+9,82,126,selected?"SELECTED":"",.32f,selected?theme.white:theme.ink);
+                // Original pixel arrow: upwards for send, downwards for receive.
+                float ay=action?111:102;
+                box(x+11,101,3,13,selected?theme.white:theme.ink);
+                box(x+8,ay,9,3,selected?theme.white:theme.ink);
+                box(x+5,action?108:105,15,3,selected?theme.white:theme.ink);
+                text(x+25,100,110,action?"RECEIVE SAVE":"SEND SAVE",.49f,selected?theme.white:theme.ink);
+                C2D_Text body;C2D_TextParse(&body,textBuffer,action?"Get a computer copy.\nKeep it here for later.\nYour game stays safe.":"Copy your game save\nto your computer.\nGame stays unchanged.");
+                C2D_DrawText(&body,C2D_WithColor|C2D_WordWrap,x,136,0,.4f,.4f,theme.ink,144.0f);
+            }
+            text(12,182,296,connected?"Connected · A to review your choice":"Connect to Desktop before continuing",.43f,connected?C2D_Color32(0,104,62,255):theme.teal);
         }else{
-            text(12,79,296,count>0?games[selection].name:"Select a game first",.5f,theme.teal);
-            hint(12,99,296,"A",!connected?"Connect first":confirm?"Send encrypted copy":"Review transfer",true);
-            hint(12,146,296,"B",confirm?"Cancel":"Browse games",false);
+            text(12,79,296,count>0?games[selection].name:"Select a game first",.5f,theme.ink);
+            text(12,102,296,receiving?"Keep the copy on SD. Your game stays unchanged.":"Send a copy. Your game stays unchanged.",.43f,theme.teal);
+            hint(12,132,296,"A",!connected?"Connect first":receiving?"Receive save":"Send save",true);
+            text(12,174,296,"B Cancel · no game progress will be replaced",.4f,theme.ink);
         }
-        banner(status);
+        if(tab!=2)banner(status);
     }
     box(0,219,320,21,theme.ink);
-    text(8,222,304,"L / R Tabs   X Rescan   SELECT Info   START Exit",.38f,theme.white);
+    text(8,222,304,tab==2?"Left/Right Choose   A Continue   Y Saved copies":"L / R Tabs   X Rescan   SELECT Info   START Exit",.38f,theme.white);
     C3D_FrameEnd(0);
     // Finish transfers before any existing CPU-rendered screen or camera starts.
     C3D_FrameSync();
@@ -273,7 +290,7 @@ bool browserCamera(int count,const u16 *pixels,const char *stage,unsigned pulse)
 }
 
 // result is zero while busy, positive for a verified receipt, negative for error.
-bool browserTransfer(int count,const char *stage,size_t completed,size_t total,int result){
+bool browserTransfer(int count,const char *stage,size_t completed,size_t total,int result,bool receiving){
     if(!available || !C3D_FrameBegin(C3D_FRAME_SYNCDRAW))return false;
     C2D_Prepare();C2D_TextBufClear(textBuffer);
     C2D_TargetClear(topTarget,theme.paper);C2D_SceneBegin(topTarget);
@@ -281,9 +298,9 @@ bool browserTransfer(int count,const char *stage,size_t completed,size_t total,i
     heading(16,0,368,"Dexarium Link",.8f,theme.white);
     char info[64];headerInfo(info,sizeof info,count,time(NULL));
     text(16,23,368,info,.37f,theme.mint);
-    heading(24,82,352,result>0?"Save received":result<0?"Transfer failed":"Sending your save",1.15f,theme.ink);
-    text(24,126,352,result>0?"Review the import on Desktop.":
-        result<0?"Check the error below before retrying.":"Keep the game card inserted.",.5f,theme.teal);
+    heading(24,82,352,result>0?(receiving?"Copies staged on SD":"Save received"):result<0?"Transfer failed":receiving?"Receiving SD copy":"Sending your save",1.15f,theme.ink);
+    text(24,126,352,result>0?(receiving?"Live game unchanged. Keep recovery files.":"Review the import on Desktop."):
+        result<0?"Check the error below before retrying.":receiving?"Creating independent recovery and working copies.":"Keep the game card inserted.",.5f,theme.teal);
     C2D_TargetClear(bottomTarget,theme.paper);C2D_SceneBegin(bottomTarget);
     box(0,0,320,34,theme.ink);
     heading(12,4,296,"Transfer",1,theme.white);
@@ -307,5 +324,127 @@ bool browserTransfer(int count,const char *stage,size_t completed,size_t total,i
         }
         text(12,177,296,"Please wait...",.5f,theme.teal);
     }
+    C3D_FrameEnd(0);C3D_FrameSync();return true;
+}
+
+// Local restore review is separate from pairing/receipt and always starts read-only.
+#include "restore_ui.h"
+bool browserRestore(Game game,RestoreResult r,const char *transaction,int selected,int count,
+                    bool recovery,bool confirming,bool details){
+    if(!available || !C3D_FrameBegin(C3D_FRAME_SYNCDRAW))return false;
+    C2D_Prepare();C2D_TextBufClear(textBuffer);
+    C2D_TargetClear(topTarget,theme.paper);C2D_SceneBegin(topTarget);
+    box(0,0,400,38,theme.ink);heading(16,3,368,"Dexarium Link · Restore review",.85f,theme.white);
+    heading(20,48,360,silverLayout(game)?"Pokemon Silver · Virtual Console":game.name,1.05f,theme.ink);
+    bool liveEnabled=silverLiveEnabled();
+    const char *label=r.state==RestoreReady?(liveEnabled?"Ready for review":"Ready · dry run"):r.state==RestoreVerified?"Verified":
+        r.state==RestoreWriting?"Restoring":r.state==RestoreRecoveryNeeded?"Recovery needed":r.state==RestoreLocked?"Live writes locked":"Needs attention";
+    u32 fill=r.state==RestoreVerified?C2D_Color32(0,104,62,255):r.state==RestoreRecoveryNeeded?C2D_Color32(170,35,28,255):
+        r.state==RestoreAttention || r.state==RestoreLocked?C2D_Color32(125,77,0,255):C2D_Color32(26,77,108,255);
+    box(20,83,360,31,fill);heading(30,86,340,label,.85f,theme.white);
+    C2D_Text parsed;C2D_TextParse(&parsed,textBuffer,r.message);
+    C2D_DrawText(&parsed,C2D_WithColor|C2D_WordWrap,20,129,0,.47f,.47f,theme.ink,360.0f);
+    text(20,207,360,liveEnabled?"Live replacement requires your separate confirmation.":"Live restore and recovery are disabled in this build.",.43f,theme.teal);
+    C2D_TargetClear(bottomTarget,theme.paper);C2D_SceneBegin(bottomTarget);
+    heading(12,6,296,recovery?"Review recovery backup":"Review working copy",.9f,theme.ink);
+    char line[90];snprintf(line,sizeof line,"Copy %d / %d · %.8s",count?selected+1:0,count,transaction);
+    text(12,39,296,line,.43f,theme.teal);
+    if(details){
+        char code[80];snprintf(code,sizeof code,"%s · 0x%08lX",r.step,(unsigned long)(u32)r.code);
+        text(12,66,296,code,.4f,theme.ink);
+        text(12,88,296,"0004000000172700 · Installed · /sav.dat",.38f,theme.ink);
+        text(12,109,296,"32784 bytes · Includes 16-byte clock suffix",.39f,theme.ink);
+        text(12,132,296,"Keep recovery/, staged/ and transactions/.",.4f,theme.teal);
+    }else if(confirming){
+        text(12,65,296,liveEnabled?"This REPLACES LIVE Pokemon Silver progress.":"Future restore replaces LIVE Silver progress.",.43f,theme.ink);
+        text(12,90,296,"The verified original stays in recovery/ on SD.",.42f,theme.teal);
+        text(12,115,296,liveEnabled?"A confirms replacement. B cancels. No atomic rollback.":"Today: confirm a DRY RUN. No live writes.",.42f,theme.ink);
+    }else{
+        text(12,65,296,"Up / Down: choose a staged transaction",.43f,theme.ink);
+        text(12,90,296,recovery?"Recovery is separate; never applied automatically.":"Checks working copy, backup and current save.",.41f,theme.teal);
+        text(12,115,296,"Export a separate backup to your computer first.",.4f,theme.teal);
+    }
+    if(liveEnabled && confirming && r.state==RestoreReady){
+        box(12,153,296,35,C2D_Color32(170,35,28,255));
+        text(22,163,276,recovery?"A  Replace progress with recovery copy":"A  Replace live progress",.47f,theme.white);
+    }else hint(12,153,296,"A",r.state!=RestoreReady?"Recheck files":liveEnabled?"Review live replacement":confirming?"Confirm dry run":"Review dry run",r.state==RestoreReady);
+    text(12,197,296,"B Back   X Details   Y Working / Recovery",.4f,theme.ink);
+    C3D_FrameEnd(0);C3D_FrameSync();return true;
+}
+
+#include "copy_ui.h"
+bool browserCopies(const SavedCopy *entries,int count,int selected,int action,bool actions,bool advanced,bool deleting,const char *notice){
+    if(!available || !C3D_FrameBegin(C3D_FRAME_SYNCDRAW))return false;
+    C2D_Prepare();C2D_TextBufClear(textBuffer);C2D_TargetClear(topTarget,theme.paper);C2D_SceneBegin(topTarget);
+    box(0,0,400,36,theme.ink);heading(16,3,368,"Saved copies",.95f,theme.white);
+    const SavedCopy *c=count>0?&entries[selected]:NULL;
+    heading(16,48,368,c?c->game:"Your saved copies",1.1f,theme.ink);
+    if(c){
+        char date[48];copyDate(c->received,date,sizeof date);
+        u32 fill=c->uncertain || !c->recovery?C2D_Color32(170,35,28,255):C2D_Color32(26,77,108,255);
+        box(16,83,368,28,fill);text(24,89,352,copyStatus(c),.45f,theme.white);
+        text(16,121,368,*c->name?c->name:*c->trainer?c->trainer:"Trainer unavailable",.53f,theme.ink);
+        text(16,146,368,date,.46f,theme.teal);
+        text(16,170,368,c->fromDesktop?"Source: Dexarium Desktop":"Source unavailable",.45f,theme.teal);
+        text(16,198,368,c->recovery?"Recovery copy checked · live restoration unavailable":"Recovery needs attention · keep all files",.42f,theme.ink);
+    }else{
+        text(16,94,368,"Receive a save from Desktop to keep it here.",.48f,theme.ink);
+        text(16,127,368,"Your game's current save will stay unchanged.",.46f,theme.teal);
+    }
+    C2D_TargetClear(bottomTarget,theme.paper);C2D_SceneBegin(bottomTarget);
+    heading(12,4,296,advanced?"Copy details":deleting?"Delete received copy?":actions?"Choose an action":"Copies grouped by game",.85f,theme.ink);
+    if(deleting){
+        C2D_Text p;C2D_TextParse(&p,textBuffer,"This permanently removes the received copy. Its recovery backup and history stay protected. Your live game is unchanged.");
+        C2D_DrawText(&p,C2D_WithColor|C2D_WordWrap,12,49,0,.46f,.46f,theme.ink,296.0f);
+        box(12,153,296,35,C2D_Color32(170,35,28,255));text(22,163,276,"A Confirm delete     B Cancel",.47f,theme.white);
+    }else if(advanced && c){
+        char line[96];snprintf(line,sizeof line,"Title %016llX · %u bytes",(unsigned long long)c->title,(unsigned)c->size);
+        text(12,45,296,line,.4f,theme.ink);text(12,68,296,c->id,.4f,theme.teal);
+        text(12,91,296,!c->hasInfo?"Earlier console history is unavailable":c->originKnown?"Compared with a known console original":"Earlier console history is unknown",.42f,theme.ink);
+        text(12,115,296,c->removed?"Received copy: deleted; history retained":c->working?"Received copy: verified":"Received copy: unavailable",.44f,theme.ink);
+        text(12,139,296,c->recovery?"Recovery backup: verified":"Recovery backup: unavailable",.44f,theme.ink);
+        text(12,163,296,"Y Silver recovery review (read-only)",.42f,theme.teal);
+    }else if(actions && c){
+        const char *labels[]={"View details","Restore unavailable","Keep a named copy","View recovery backups","Delete received copy"};
+        for(int i=0;i<5;i++){
+            bool enabled=copyActionAllowed(c,i);u32 fill=!enabled?C2D_Color32(223,226,229,255):i==action?(i==4?C2D_Color32(170,35,28,255):C2D_Color32(18,100,165,255)):theme.mint;
+            box(12,39+i*26,296,23,fill);text(20,42+i*26,280,labels[i],.44f,enabled && i==action?theme.white:theme.ink);
+        }
+    }else if(c){
+        int first=selected/3*3;
+        char page[64];snprintf(page,sizeof page,"Copy %d of %d%s%s",selected+1,count,first>0?" · More above":"",first+3<count?" · More below":"");
+        text(12,27,296,page,.34f,theme.teal);
+        for(int i=first;i<count && i<first+3;i++){
+            float y=42+(i-first)*39;bool chosen=i==selected;
+            box(12,y,296,35,chosen?C2D_Color32(18,100,165,255):theme.mint);
+            char line[96];snprintf(line,sizeof line,"%s%s · %s",chosen?"> ":"",entries[i].game,*entries[i].name?entries[i].name:*entries[i].trainer?entries[i].trainer:"Saved copy");
+            text(20,y+3,280,line,.45f,chosen?theme.white:theme.ink);
+            text(20,y+20,280,copyStatus(&entries[i]),.35f,chosen?theme.white:theme.teal);
+        }
+        hint(12,166,296,"A","Open selected copy",true);
+    }
+    if(notice && *notice)text(12,205,296,notice,.37f,theme.teal);
+    box(0,222,320,18,theme.ink);text(8,224,304,"Up/Down Choose   A Continue   B Back   X Details",.35f,theme.white);
+    C3D_FrameEnd(0);C3D_FrameSync();return true;
+}
+
+bool browserReceived(Game game,int choice,const char *notice){
+    if(!available || !C3D_FrameBegin(C3D_FRAME_SYNCDRAW))return false;
+    C2D_Prepare();C2D_TextBufClear(textBuffer);C2D_TargetClear(topTarget,theme.paper);C2D_SceneBegin(topTarget);
+    box(0,0,400,38,theme.ink);heading(16,4,368,"Dexarium Link",.9f,theme.white);
+    box(16,61,368,41,C2D_Color32(0,104,62,255));heading(26,69,348,"Save received successfully",1,theme.white);
+    heading(16,118,368,game.name,1.2f,theme.ink);
+    text(16,156,368,"Your copy arrived safely and was checked.",.49f,theme.ink);
+    text(16,183,368,"Your live game stays unchanged. Keep the copy for later.",.43f,theme.teal);
+    C2D_TargetClear(bottomTarget,theme.paper);C2D_SceneBegin(bottomTarget);
+    heading(12,8,296,"What would you like to do next?",.85f,theme.ink);
+    const char *labels[]={"Restore unavailable","Keep for later","View saved copies"};
+    for(int i=0;i<3;i++){
+        bool selected=i==choice && i!=0;u32 fill=i==0?C2D_Color32(223,226,229,255):selected?C2D_Color32(18,100,165,255):theme.mint;
+        box(12,48+i*41,296,35,fill);char line[64];snprintf(line,sizeof line,"%s%s",selected?"> ":"",labels[i]);text(22,57+i*41,276,line,.52f,selected?theme.white:theme.ink);
+    }
+    text(12,180,296,"Direct restoration is not tested for this game.",.4f,theme.teal);
+    if(notice && *notice)text(12,202,296,notice,.34f,theme.ink);
+    box(0,222,320,18,theme.ink);text(8,224,304,"Up/Down Choose   A Continue   B Done",.39f,theme.white);
     C3D_FrameEnd(0);C3D_FrameSync();return true;
 }

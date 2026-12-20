@@ -66,6 +66,7 @@ public sealed partial class Server
 
     async Task HandleNative(HttpContext ctx)
     {
+        if(ctx.Request.Path is var route && (route=="/link/return" || route=="/link/staged" || route=="/link/receive")){await HandleReturn(ctx);return;}
         var req=ctx.Request;
         var res=ctx.Response;
         bool manual=req.Path=="/link/confirm";
@@ -75,7 +76,7 @@ public sealed partial class Server
         string stage=begin?"Manual pairing":pair?"Pairing proof":"Save upload";
         void Reject(int code,string reason){
             Trace($"{stage} · HTTP {code} · {reason}");
-            if(ownsRequest || Volatile.Read(ref busy)==0)Failed("Receive failed · "+reason);
+            if(ownsRequest || Volatile.Read(ref busy)==0)Failed(code==403?"The connection could not be verified. Your game is unchanged. Start a fresh pairing session.":"The copy could not be received safely. Your game is unchanged. Keep the original and review Advanced details before retrying.");
             res.StatusCode=code;
         }
         if(req.Method!="POST" || (!begin && !pair && req.Path!="/link/save")){Reject(404,"Unknown route");return;}
@@ -129,6 +130,7 @@ public sealed partial class Server
             }
             else
             {
+                if(outgoing!=null){Reject(409,"This session is reserved for returning a working copy");return;}
                 if(challenge==null){Reject(403,"Pairing or session unavailable");return;}
                 var hash=SHA256.HashData(frame);
                 if(delivery!=null)
@@ -148,7 +150,10 @@ public sealed partial class Server
                     var meta=new LinkReceipt(title,"Dexarium Link 3DS",media,peer.ToString(),"",DateTimeOffset.UtcNow,Digest.Hash(save),"",false);
                     stage=$"Validating {media} · title {title} · {save.Length} bytes";
                     Trace(stage);
-                    var offer=Upload.Validate(plain[16]==2?"card.sav":save.Length<65536?"sav.dat":"main",save,meta,adapter);
+                    var vc=LinkTitles.VirtualConsole(title);
+                    if(vc!=null && plain[16]!=0)throw new InvalidDataException("Virtual Console titles must use installed-save media.");
+                    if(vc!=null)Trace($"VC {vc.Game} · file {vc.Filename} · expected {vc.Size} bytes; received {save.Length}");
+                    var offer=Upload.Validate(plain[16]==2?"card.sav":vc?.Filename??"main",save,meta,adapter);
                     response=new byte[48];
                     using var ack=Cipher(4);
                     ack.Encrypt(frame.AsSpan(0,12),SHA256.HashData(offer.Save),response.AsSpan(0,32),response.AsSpan(32),challenge);
@@ -173,7 +178,7 @@ public sealed partial class Server
         catch(Exception e) when(e is not OutOfMemoryException && !res.HasStarted)
         {
             Reject(400,Reason(e));
-            Failed("Receive failed · "+stage+" · "+Reason(e));
+            Failed("The copy did not pass its safety checks. Your game is unchanged. Keep the original and review Advanced details before retrying.");
         }
         finally {Volatile.Write(ref busy,0);}
     }

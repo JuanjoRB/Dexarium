@@ -77,7 +77,7 @@ public sealed class GameBoy(IPokemonEngine engine,Registry registry) : RedBlue(e
 
     public override Analysis Read(byte[] input)
     {
-        if(input.Length!=32768)return SparseSave.Open(input).Report;
+        if(input.Length is not (32768 or 32784))return SparseSave.Open(input).Report;
         var a=Analyze(input);
         if(!Second(a.Format))return ReadFirst(input,a);
         CheckTitle(a,null);
@@ -86,14 +86,15 @@ public sealed class GameBoy(IPokemonEngine engine,Registry registry) : RedBlue(e
             var list=Area(a,box);
             int count=input[list.Offset];
             bool blank=box>0 && count==0 && !input.AsSpan(list.Offset,1102).ContainsAnyExcept((byte)0);
-            if(count>list.Capacity || !blank && input[list.Offset+1+count]!=255 || a.Pokemon.Count(p=>p.Box==box)!=count)
-                throw new InvalidDataException("Invalid Generation II list.");
+            if(count>list.Capacity)throw Gen2ReadFailure.Create(Gen2ReadCheck.G2_LIST_COUNT);
+            if(!blank && input[list.Offset+1+count]!=255)throw Gen2ReadFailure.Create(Gen2ReadCheck.G2_LIST_TERMINATOR);
+            if(a.Pokemon.Count(p=>p.Box==box)!=count)throw Gen2ReadFailure.Create(Gen2ReadCheck.G2_LIST_OCCUPANCY);
             for(int i=0;i<count;i++)
             {
                 var raw=list.Get(input,i);
                 if(raw[0]!=0xFD && raw[0]!=raw[1] || raw[1] is 0 or >251 ||
                     !a.Pokemon.Any(p=>p.Box==box && p.Slot==i+1 && p.Species==raw[1]))
-                    throw new InvalidDataException("Generation II record disagrees with its slot.");
+                    throw Gen2ReadFailure.Create(Gen2ReadCheck.G2_SLOT_IDENTITY);
             }
         }
         return a;
@@ -121,7 +122,7 @@ public sealed class GameBoy(IPokemonEngine engine,Registry registry) : RedBlue(e
     public StorageTarget[] Storage(Original save)
     {
         var data=save.WorkingBytes??save.Bytes;
-        return data.Length==32768?Storage(Read(data),data):SparseSave.Open(data).Storage();
+        return data.Length is 32768 or 32784?Storage(Read(data),data):SparseSave.Open(data).Storage();
     }
     static StorageTarget[] Storage(Analysis report,byte[] data)
     {
@@ -139,7 +140,7 @@ public sealed class GameBoy(IPokemonEngine engine,Registry registry) : RedBlue(e
     {
         edits??=new Dictionary<SourceSlot,byte[]>();
         if(removed.Count==0 && arrivals.Count==0 && edits.Count==0)return source.Bytes;
-        if(source.Bytes.Length!=32768)return SparseSave.Open(source.Bytes).Compose(source.Info.Id,removed,arrivals,edits);
+        if(source.Bytes.Length is not (32768 or 32784))return SparseSave.Open(source.Bytes).Compose(source.Info.Id,removed,arrivals,edits);
         var a=Read(source.Bytes);
         bool second=Second(a.Format);
         var original=source.Bytes;

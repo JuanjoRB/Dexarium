@@ -7,10 +7,11 @@ public sealed partial class PkhexEngine : IPokemonEngine, IEntityCodec, ITransfe
 {
     public Analysis Analyze(byte[] input)
     {
-        if(input.Length!=32768)return SparseSave.Open(input).Report;
+        if(input.Length is not (32768 or 32784))return SparseSave.Open(input).Report;
         if (!SaveUtil.TryGetSaveFile(input.ToArray(), out var parsed))
             throw new InvalidDataException("Select an international 32 KiB Red, Blue, Yellow, Gold, Silver or Crystal save.");
         if(parsed is SAV2 second && !second.Japanese && !second.Korean)return ReadSecond(second);
+        if(input.Length==32784)throw new InvalidDataException("The 16-byte clock suffix is supported only for Generation II VC saves; Generation I VC expects 32768 bytes.");
         if(parsed is not SAV1 save || save.Japanese || save.Version is not (GameVersion.RB or GameVersion.YW))
             throw new InvalidDataException("This game or regional layout is unsupported.");
         if (!save.ChecksumsValid) throw new InvalidDataException("Main save checksum failed.");

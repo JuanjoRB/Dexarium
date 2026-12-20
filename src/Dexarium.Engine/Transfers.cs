@@ -18,14 +18,20 @@ public sealed partial class PkhexEngine
 
     static Analysis ReadSecond(SAV2 save)
     {
-        if(!save.ChecksumsValid || save.CurrentBox>=save.BoxCount || save.PartyCount is <1 or >6 ||
-            string.IsNullOrWhiteSpace(save.OT) || save.PlayedMinutes>59 || save.PlayedSeconds>59)
-            throw new InvalidDataException("Invalid Generation II checksum, trainer, party or current box.");
+        // Preserve the original check order and reject the same inputs; report
+        // the first individual condition without exposing any save contents.
+        if(!save.ChecksumsValid)throw Gen2ReadFailure.Create(Gen2ReadCheck.G2_CHECKSUM);
+        if(save.CurrentBox>=save.BoxCount)throw Gen2ReadFailure.Create(Gen2ReadCheck.G2_CURRENT_BOX);
+        if(save.PartyCount is <1 or >6)throw Gen2ReadFailure.Create(Gen2ReadCheck.G2_PARTY_COUNT);
+        if(string.IsNullOrWhiteSpace(save.OT))throw Gen2ReadFailure.Create(Gen2ReadCheck.G2_TRAINER_MISSING);
+        if(save.PlayedMinutes>59)throw Gen2ReadFailure.Create(Gen2ReadCheck.G2_PLAYTIME_MINUTES);
+        if(save.PlayedSeconds>59)throw Gen2ReadFailure.Create(Gen2ReadCheck.G2_PLAYTIME_SECONDS);
         string Name(int id)=>SpeciesName.GetSpeciesName((ushort)id,2);
         var members=new List<Monster>();
         void Add(PKM p,int box,int slot)
         {
-            if(p.Species is 0 or >251 || !p.Valid)throw new InvalidDataException("Invalid Generation II slot.");
+            if(p.Species is 0 or >251)throw Gen2ReadFailure.Create(Gen2ReadCheck.G2_OCCUPIED_SPECIES);
+            if(!p.Valid)throw Gen2ReadFailure.Create(Gen2ReadCheck.G2_OCCUPIED_VALIDITY);
             members.Add(new(p.Species,Name(p.Species),p.Nickname,box,slot+1,Form:p.Species==201 && p.Form>0?((char)(97+p.Form)).ToString():null,Shiny:p.IsShiny){Observations=Observe(p),Training=Training(p),IsEgg=p.IsEgg});
         }
         for(int i=0;i<save.PartyCount;i++)Add(save.GetPartySlotAtIndex(i),0,i);

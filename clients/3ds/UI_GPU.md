@@ -58,3 +58,6 @@ Browse Games, Connect, Send and About with the shoulder buttons and touch contro
 
 
 The sending overlay uses the shared GPU theme with a determinate encrypted-byte bar and a receipt-wait stage. Its success and error panels use green and red fills respectively. Ordinary navigation resumes after the user acknowledges the result. Camera and APT lifecycle ownership remain independent of the overlay. Focused host send tests cover partial socket writes, progress callbacks, interrupted requests and authenticated receipt verification.
+
+
+Link 0.17.0 adds original Send/Receive cards, the Copies catalog and receive-success actions using the same system font, renderer and artwork pipeline. Selected controls use blue plus borders/labels; success, warnings and errors retain semantic text with color. Catalog actions are blocked if the relevant screen cannot render. No new texture pipeline or copyrighted art was introduced. Physical wrapping/touch acceptance remains manual; see docs/LINK_RETURN.md for the checklist.
